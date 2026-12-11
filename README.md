@@ -52,7 +52,7 @@ Atenção: com "culpadas não dão xeque", **um lance de captura nunca dá xeque
 
 ## Arte
 - Resolução de desenho 640×360, escalada para preencher a janela (stretch `canvas_items`, janela padrão 1280×720), filtro *nearest*. O filtro CRT roda na resolução da janela.
-- Peças 32×32 com luz de cima/esquerda, faixa de brilho, borda de luz rosa nas pretas, sulcos chanfrados e joias (vermelhas nas brancas, douradas nas pretas), em `assets/sprites/pieces.png` (linha 1 brancas, linha 2 pretas; ordem: peão, cavalo, bispo, torre, dama, rei).
+- Peças 32×32 simples, com contorno grosso de 2px e sombreamento chapado em 3 tons (luz à esquerda, sombra à direita), em `assets/sprites/pieces.png` (linha 1 brancas, linha 2 pretas; ordem: peão, cavalo, bispo, torre, dama, rei).
 - Os sprites são gerados por `tools/gen_art.py` (Pillow). Dá pra editar os PNGs direto no Aseprite, mas aí não rode o script de novo.
 - Estilo: placas creme com contorno escuro grosso, cantos em degrau e sombra dura (`scripts/pixel_box.gd`, um `StyleBox` desenhado em código); botões são "teclas" que afundam ao clicar.
 - Tabuleiro como objeto físico: moldura com chanfro, rebites e face frontal (`tools/gen_art.py`).
