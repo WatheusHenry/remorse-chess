@@ -27,6 +27,7 @@ var rout_wins := false
 var guilt_immune := [false, false]
 var no_absolve := [false, false]
 var terror := [false, false]
+var immune_types := [[], []]   # tipos de peça que nunca ficam culpados (relíquias)
 
 const LETTER := {PAWN: "", KNIGHT: "N", BISHOP: "B", ROOK: "R", QUEEN: "Q", KING: "K"}
 const NAME_PT := {PAWN: "Peão", KNIGHT: "Cavalo", BISHOP: "Bispo", ROOK: "Torre", QUEEN: "Dama", KING: "Rei"}
@@ -396,7 +397,7 @@ func make_move(m: Dictionary, promo_type := QUEEN, quick := false) -> void:
 	# culpa (o rei nunca fica culpado, capture quantas peças capturar)
 	if captured != null:
 		pending = pending.filter(func(a): return a.piece_id != captured.id and a.bishop_id != captured.id)
-	if captured != null and (p.type == KING or guilt_immune[color]):
+	if captured != null and (p.type == KING or guilt_immune[color] or p.type in immune_types[color]):
 		events.append("%s capturou %s sem sentir culpa." % [NAME_PT[p.type], NAME_PT[captured.type]])
 	elif captured != null:
 		p.guilty = true
@@ -414,7 +415,8 @@ func make_move(m: Dictionary, promo_type := QUEEN, quick := false) -> void:
 	if captured != null and terror[color]:
 		for s in 64:
 			var q = board[s]
-			if q != null and q.color != color and q.type != KING and not q.guilty and adjacent(s, m.to):
+			if q != null and q.color != color and q.type != KING and not q.guilty and adjacent(s, m.to) \
+					and not q.type in immune_types[q.color]:
 				q.guilty = true
 				effect_at.append(["guilt", s])
 				if not "guilt" in effects:
@@ -547,6 +549,7 @@ func clone() -> RemorseGame:
 	g.guilt_immune = guilt_immune.duplicate()
 	g.no_absolve = no_absolve.duplicate()
 	g.terror = terror.duplicate()
+	g.immune_types = immune_types.duplicate(true)
 	g.last_move = last_move.duplicate()
 	return g
 

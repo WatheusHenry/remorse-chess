@@ -178,7 +178,7 @@ func _draw() -> void:
 	for d in drops:
 		draw_rect(Rect2(d.pos.round(), Vector2(2, 3)), Color("#9ad6ff", 1.0 - d.t / 0.6))
 
-	UI.outlined(self, Vector2(0, 352), "v0.7   Esc pausa  |  M som  |  F11 tela cheia", UI.FS_SMALL, UI.ROSE_L,
+	UI.outlined(self, Vector2(0, 352), "v0.8   Esc pausa  |  M som  |  F11 tela cheia", UI.FS_SMALL, UI.ROSE_L,
 		630, HORIZONTAL_ALIGNMENT_RIGHT, 3)
 
 

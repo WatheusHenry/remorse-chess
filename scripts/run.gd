@@ -36,7 +36,32 @@ const BOSS_POWERS := {
 const REINFORCE_EVERY := 5
 
 ## Paradas no caminho (nós sem batalha)
-const STOPS := ["chapel", "shop", "grave"]
+const STOPS := ["chapel", "shop", "grave", "tavern"]
+const SOBER_PRICE := 2      ## taverna: pagar café para o recruta chegar sóbrio
+const RELIC_PRICE := 8
+
+## Relíquias: bônus permanentes da campanha. [nome, descrição, ícone em pixels]
+## (# contorno, y ouro, c creme, d creme escuro, g pedra, k vinho, r rosa, b azul)
+const RELICS := {
+	"rosario": ["Rosário", "A primeira peça sua capturada em cada batalha sobrevive.",
+		["...####...", "..#y..y#..", ".#y#..#y#.", ".#y#..#y#.", "..#y##y#..", "...#yy#...",
+		"..##yy##..", "..#yyyy#..", "..##yy##..", "...####..."]],
+	"agua_benta": ["Água Benta", "No começo de cada batalha, sua peça culpada mais forte é absolvida.",
+		["...####...", "...#dd#...", "...#cc#...", "..#cccc#..", ".#cccccc#.", "#cbbbbbbc#",
+		"#bbbbbbbb#", "#bbbbbbbb#", ".#bbbbbb#.", "..######.."]],
+	"moeda": ["Moeda da Sorte", "+2 de ouro a cada vitória.",
+		["..######..", ".#yyyyyy#.", "#yyykkyyy#", "#yykyyyyy#", "#yyykkyyy#", "#yyyyykyy#",
+		"#yyykkyyy#", "#yyyyyyyy#", ".#yyyyyy#.", "..######.."]],
+	"estandarte": ["Estandarte", "Um peão mercenário luta ao seu lado em cada batalha.",
+		["###.......", "#k#######.", "#k#rrrrrr#", "#k#rryyrr#", "#k#rrrrrr#", "#k#######.",
+		"#k#.......", "#k#.......", "#k#.......", "###......."]],
+	"mortalha": ["Mortalha", "Quem volta do cemitério volta sem culpa.",
+		["..######..", ".#cccccc#.", "#ckkcckkc#", "#cccccccc#", "#cccccccc#", "#cccccccc#",
+		"#cccccccc#", "#cccccccc#", "#cc#cc#cc#", "##########"]],
+	"ferradura": ["Ferradura", "Seus cavalos nunca ficam culpados.",
+		["##......##", "#g#....#g#", "#g#....#g#", "#g#....#g#", "#gg#..#gg#", ".#gg##gg#.",
+		".#gggggg#.", "..######.."]],
+}
 const PRICE := {P: 3, N: 6, B: 7, R: 9, Q: 15}
 const INDULGENCE := 3       ## preço para absolver uma peça no mercado
 const START_GOLD := 4
@@ -64,6 +89,9 @@ func load_save() -> bool:
 	var boss: Dictionary = data.map[-1][0]
 	if not boss.has("power"):   # save antigo, de antes dos poderes
 		boss.power = BOSS_POWERS.keys().pick_random()
+	if not data.has("relics"):  # save antigo, de antes das relíquias
+		data.relics = []
+		data.relic_offer = []
 	if not data.has("gold"):    # save antigo, de antes do mercado
 		data.gold = START_GOLD
 		data.visit = []
@@ -100,7 +128,8 @@ func new_run() -> void:
 	data = {"seed": rng.seed, "pos": [-1, 0], "map": [], "army": [], "next_uid": 1,
 		"names": NAMES.duplicate(), "fallen": [], "wins": 0, "reward": [], "battle": [],
 		"intro": true, "outcome": "", "last_report": {},
-		"gold": START_GOLD, "visit": []}
+		"gold": START_GOLD, "visit": [],
+		"relics": [], "relic_offer": []}
 	data.names.shuffle()
 	_add_unit(K, "Rei")
 	_add_unit(B, "Abade")
@@ -120,7 +149,7 @@ func _add_unit(type: int, nm := "", guilty := false) -> void:
 func _gen_map(rng: RandomNumberGenerator) -> void:
 	var map: Array = []
 	for layer in LAYERS:
-		var n := rng.randi_range(2, 3) if layer == 0 else rng.randi_range(2, 4)
+		var n := 2 if layer == 0 else rng.randi_range(2, 3)   # começo com só 2 opções
 		if layer == LAYERS - 1:
 			n = rng.randi_range(2, 3)
 		elif layer >= 3 and rng.randf() < 0.18:
@@ -130,10 +159,10 @@ func _gen_map(rng: RandomNumberGenerator) -> void:
 			var kind := "battle"
 			if layer >= 2 and (rng.randf() < 0.28 or (n == 1 and rng.randf() < 0.6)):
 				kind = "elite"
-			elif layer >= 1 and n > 1 and rng.randf() < 0.32:
+			elif layer >= 1 and n > 1 and rng.randf() < 0.38:
 				kind = _roll_stop(rng, layer)
 			# posição orgânica: espalhado na largura, com um pouco de ruído
-			var x := (i + 0.5) / n + rng.randf_range(-0.22, 0.22) / n
+			var x := (i + 0.5) / n + rng.randf_range(-0.15, 0.15) / n
 			nodes.append({"kind": kind, "done": false, "links": [], "x": clampf(x, 0.08, 0.92),
 				"dy": rng.randf_range(-7, 7), "enemy": _gen_enemy(rng, layer, kind), "ai": _ai_for(layer, kind)})
 		# toda camada larga tem pelo menos uma batalha (o ouro vem delas)
@@ -151,6 +180,10 @@ func _gen_map(rng: RandomNumberGenerator) -> void:
 				nd.ai = 0
 			if nd.kind == "shop":
 				nd.stock = _roll_stock(rng, layer)
+				nd.relic = RELICS.keys()[rng.randi() % RELICS.size()] if rng.randf() < 0.6 else ""
+			if nd.kind == "tavern":
+				var pool := [P, P, P, N, B, R]
+				nd.recruits = [pool[rng.randi() % pool.size()], pool[rng.randi() % pool.size()]]
 		map.append(nodes)
 	map.append([{"kind": "boss", "done": false, "links": [], "x": 0.5, "dy": 0.0,
 		"enemy": [Q, R, R, B, N, P, P, P, P, P, P], "ai": 1,
@@ -181,7 +214,7 @@ func _gen_map(rng: RandomNumberGenerator) -> void:
 
 
 func _roll_stop(rng: RandomNumberGenerator, layer: int) -> String:
-	var pool := ["chapel", "shop", "shop"]
+	var pool := ["chapel", "shop", "shop", "tavern", "tavern"]
 	if layer >= 2:
 		pool.append_array(["grave", "grave"])
 	return pool[rng.randi() % pool.size()]
@@ -309,7 +342,7 @@ func resurrect(k: int) -> String:
 	data.fallen.remove_at(k)
 	u.uid = data.next_uid
 	data.next_uid += 1
-	u.guilty = true
+	u.guilty = not has_relic("mortalha")
 	data.army.append(u)
 	save()
 	return u.name
@@ -356,11 +389,59 @@ func end_battle(outcome: String, survivors: Array) -> void:
 		data.outcome = "act_won"
 	elif outcome == "win":
 		data.wins += 1
-		var g := (8 if node.kind == "elite" else 4) + randi() % 3
+		var g := (8 if node.kind == "elite" else 4) + randi() % 3 + (2 if has_relic("moeda") else 0)
 		data.gold += g
 		data.last_report.gold = g
 		data.reward = _roll_reward(node.kind)
+		if node.kind == "elite":
+			data.relic_offer = _unowned_relics().slice(0, 2)
 	save()
+
+
+# ---------------------------------------------------------------- relíquias
+
+func has_relic(key: String) -> bool:
+	return not data.is_empty() and key in data.get("relics", [])
+
+
+func _unowned_relics() -> Array:
+	var out: Array = RELICS.keys().filter(func(k): return not k in data.relics)
+	out.shuffle()
+	return out
+
+
+func take_relic(key: String) -> void:
+	if key != "" and not has_relic(key):
+		data.relics.append(key)
+	data.relic_offer = []
+	save()
+
+
+## Mercado: compra a relíquia da banca.
+func buy_relic() -> bool:
+	var node := visit_node()
+	var key: String = node.get("relic", "")
+	if key == "" or has_relic(key) or data.gold < RELIC_PRICE:
+		return false
+	data.gold -= RELIC_PRICE
+	data.relics.append(key)
+	node.relic = ""
+	save()
+	return true
+
+
+## Taverna: recruta k. De graça chega bêbado (culpado); pagando o café chega sóbrio.
+func hire(k: int, sober: bool) -> String:
+	var node := visit_node()
+	if army_full() or node.get("used", false) or (sober and data.gold < SOBER_PRICE):
+		return ""
+	if sober:
+		data.gold -= SOBER_PRICE
+	var t: int = node.recruits[k]
+	_add_unit(t, "", not sober and not (t == N and has_relic("ferradura")))
+	node.used = true
+	save()
+	return data.army[-1].name
 
 
 func _roll_reward(kind: String) -> Array:

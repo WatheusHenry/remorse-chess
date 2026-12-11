@@ -12,7 +12,7 @@ Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogame
 - **Campanha (roguelike, etapa 1):** atravesse o mapa do *Ato I - A Fronteira* até o chefe (General Cinzento).
   - Você começa com Rei, o bispo **Abade**, Cavalo, Torre e 3 peões, cada soldado com nome (passe o mouse para ver).
   - **Morte permanente:** quem é capturado sai da campanha. **A culpa continua** de uma batalha para a outra; peão promovido continua promovido.
-  - **Mapa vertical:** começa embaixo e sobe por 9 camadas até o chefe no topo (role com a roda do mouse, arrastando ou com ↑/↓). Cada campanha sorteia um mapa diferente: 2 a 4 caminhos por camada, posições irregulares e às vezes um gargalo onde todos os caminhos se encontram. À esquerda o exército, à direita o resumo (vitórias, caídos, culpados, chefe e poder).
+  - **Mapa vertical:** começa embaixo e sobe por 9 camadas até o chefe no topo (role com a roda do mouse, arrastando ou com ↑/↓). Cada campanha sorteia um mapa diferente: 2 começos, 2 ou 3 caminhos por camada, posições irregulares e às vezes um gargalo onde todos os caminhos se encontram. À esquerda o exército, à direita o resumo (vitórias, caídos, culpados, chefe e poder).
   - Batalhas: escaramuças (peão no mapa), tropas de elite (cavalo) e o chefe (rei vermelho). Vence quem der xeque-mate **ou** deixar o inimigo só com o rei (debandada).
   - **O chefe sorteia um poder** a cada campanha (aparece no mapa, ao passar o mouse, e é anunciado no começo da luta):
     *Sem Remorso* (as peças dele nunca ficam culpadas), *Peso na Consciência* (suas 3 peças mais fortes começam culpadas),
@@ -23,6 +23,14 @@ Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogame
     - **Capela:** reza e absolve todo o exército. Sempre há uma na última camada antes do chefe.
     - **Mercado:** 3 peças à venda (peão 3, cavalo 6, bispo 7, torre 9, dama 15 de ouro) e **indulgência** (3 de ouro: absolve a peça culpada mais forte).
     - **Cemitério:** traz de volta 1 peça caída, mas ela volta **culpada**.
+    - **Taverna:** 2 candidatos; leve um de graça (chega bêbado, ou seja, culpado) ou pague um café (2 de ouro) para ele chegar sóbrio.
+  - **Relíquias** (bônus permanentes, ficam no topo do mapa): vencer uma elite oferece 1 de 2, e o mercado às vezes vende uma (8 de ouro).
+    - **Rosário:** a primeira peça sua capturada em cada batalha sobrevive.
+    - **Água Benta:** no começo de cada batalha, sua peça culpada mais forte é absolvida.
+    - **Moeda da Sorte:** +2 de ouro por vitória.
+    - **Estandarte:** um peão mercenário extra em cada batalha.
+    - **Mortalha:** quem volta do cemitério volta sem culpa.
+    - **Ferradura:** seus cavalos nunca ficam culpados.
   - Se o seu rei cai, a campanha acaba. A campanha é salva sozinha (`user://run.save`) e pode ser continuada pelo menu.
   - Código: `scripts/run.gd` (estado, mapa, exércitos, save), `scripts/run_map.gd` (tela do mapa), modo campanha em `scripts/game.gd`.
 - **Partida livre:** a partida normal de antes.

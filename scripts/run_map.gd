@@ -9,7 +9,7 @@ const TEX_ICONS := preload("res://assets/sprites/icons.png")
 const ARMY_BOX := Rect2(10, 46, 132, 304)
 const INFO_BOX := Rect2(498, 46, 132, 304)
 const VIEW := Rect2(150, 44, 340, 312)    ## janela do mapa (o resto fica cortado)
-const ROW_H := 62.0                       ## distância vertical entre camadas
+const ROW_H := 84.0                       ## distância vertical entre camadas
 const NODE := 36
 
 ## Ícones das paradas, em pixel art (2x). # contorno, y ouro, c creme, d creme escuro,
@@ -24,18 +24,24 @@ const STOP_ICON := {
 	"grave": ["...######...", "..#gggggg#..", ".#gggkkggg#.", ".#ggkkkkgg#.", ".#gggkkggg#.",
 		".#gggkkggg#.", ".#gggggggg#.", ".#gggggggg#.", ".#gggggggg#.", "############",
 		"#rrrrrrrrrr#", "############"],
+	"tavern": ["..######....", ".#cccccc#...", ".#cccccc###.", ".#yyyyyy#.#.", ".#yyyyyy#.#.",
+		".#yykyyy#.#.", ".#yyyyyy#.#.", ".#yyykyy###.", ".#yyyyyy#...", ".#yyyyyy#...",
+		"..######...."],
 }
 const ICON_COLORS := {"#": UI.INK, "y": UI.GOLD, "c": UI.CREAM, "d": UI.CREAM_D,
-	"g": Color("#b9a6ae"), "k": UI.WINE, "r": UI.ROSE_D}
+	"g": Color("#b9a6ae"), "k": UI.WINE, "r": UI.ROSE_D, "b": Color("#7fb6e0")}
+const RELIC_BAR := Vector2(440, 12)   ## onde ficam os ícones das relíquias (topo à direita)
 const STOP_TEXT := {
 	"chapel": "Uma capela de pedra à beira da estrada. O padre não pergunta o que vocês fizeram.",
 	"shop": "Um mascate montou banca no meio da trilha. Aceita ouro e não faz perguntas.",
 	"grave": "Um cemitério de campanha. A terra ainda está fofa. O Abade conhece as palavras certas...",
+	"tavern": "Uma taverna cheia de fumaça. Tem gente querendo lutar... e gente que bebeu demais.",
 }
 
 var anim_t := 0.0
 var hovered := []          ## [camada, i] sob o mouse
 var hovered_unit := -1
+var hovered_relic := -1
 var layer_overlay: Control
 var scroll := 0.0          ## deslocamento vertical do mapa (0 = base visível)
 var scroll_target := 0.0
@@ -102,6 +108,8 @@ func _check_overlays() -> void:
 		_act_won()
 	elif not d.reward.is_empty():
 		_reward()
+	elif not d.get("relic_offer", []).is_empty():
+		_relic_offer()
 	elif not Run.visit_node().is_empty():
 		_visit()
 
@@ -165,6 +173,23 @@ func _reward() -> void:
 	vb.add_child(UI.button("Seguir sem recrutar", close.bind(0)))
 
 
+func _relic_offer() -> void:
+	var vb := UI.overlay(self, "Relíquia", 330)
+	layer_overlay = vb.get_meta("overlay")
+	vb.add_child(_wrap_label("A tropa de elite deixou algo para trás. Escolha uma relíquia:", UI.C_DIM, 310))
+	for key in Run.data.relic_offer:
+		var r: Array = Run.RELICS[key]
+		var b := UI.button("%s: %s" % [r[0], r[1]], func():
+			Run.take_relic(key)
+			Sfx.play("absolved")
+			_close_overlay()
+			_check_overlays())
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD
+		b.custom_minimum_size.x = 310
+		vb.add_child(b)
+	vb.add_child(UI.button("Deixar para trás", func(): Run.take_relic(""); _close_overlay(); _check_overlays()))
+
+
 func _close_overlay() -> void:
 	if layer_overlay != null:
 		layer_overlay.queue_free()
@@ -226,6 +251,17 @@ func _visit(msg := "") -> void:
 				row.add_child(b)
 			if node.stock.is_empty():
 				vb.add_child(UI.label("Banca vazia.", UI.FS_UI, UI.C_DIM))
+			var rk: String = node.get("relic", "")
+			if rk != "" and not Run.has_relic(rk):
+				var rel: Array = Run.RELICS[rk]
+				var rb := UI.button("Relíquia %s (%d ouro): %s" % [rel[0], Run.RELIC_PRICE, rel[1]], func():
+					if Run.buy_relic():
+						Sfx.play("absolved")
+						again.call("Você guardou a relíquia %s." % rel[0]))
+				rb.autowrap_mode = TextServer.AUTOWRAP_WORD
+				rb.custom_minimum_size.x = 310
+				rb.disabled = Run.data.gold < Run.RELIC_PRICE
+				vb.add_child(rb)
 			var ind := UI.button("Indulgência: absolve 1 peça (%d ouro)" % Run.INDULGENCE, func():
 				var nm := Run.buy_indulgence()
 				if nm != "":
@@ -233,6 +269,36 @@ func _visit(msg := "") -> void:
 					again.call("%s comprou o perdão e está leve de novo." % nm))
 			ind.disabled = Run.data.gold < Run.INDULGENCE or Run.guilty_units().is_empty()
 			vb.add_child(ind)
+		"tavern":
+			if not node.get("used", false):
+				vb.add_child(UI.label("Seu ouro: %d" % Run.data.gold, UI.FS_UI, UI.GOLD))
+				var row := HBoxContainer.new()
+				row.add_theme_constant_override("separation", 8)
+				vb.add_child(row)
+				for k in node.recruits.size():
+					var t: int = node.recruits[k]
+					var col := VBoxContainer.new()
+					col.add_theme_constant_override("separation", 4)
+					col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					row.add_child(col)
+					var b := UI.button("%s\nde graça (bêbado)" % RemorseGame.NAME_PT[t], func():
+						var nm := Run.hire(k, false)
+						if nm != "":
+							Sfx.play("guilt")
+							again.call("%s entrou no exército cambaleando. Chega culpado." % nm))
+					b.icon = _icon_for(t)
+					b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+					b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+					b.disabled = Run.army_full()
+					col.add_child(b)
+					var sb := UI.button("Pagar café: %d ouro" % Run.SOBER_PRICE, func():
+						var nm := Run.hire(k, true)
+						if nm != "":
+							Sfx.play("promote")
+							again.call("%s tomou um café forte e entrou no exército sóbrio." % nm))
+					sb.disabled = Run.army_full() or Run.data.gold < Run.SOBER_PRICE
+					col.add_child(sb)
+				vb.add_child(UI.label("Só dá para levar um.", UI.FS_UI, UI.C_DIM))
 		"grave":
 			var fallen: Array = Run.data.fallen
 			if node.get("used", false):
@@ -357,6 +423,10 @@ func _gui_input(event: InputEvent) -> void:
 		if h != hovered and not h.is_empty() and Run.reachable(h[0], h[1]):
 			Sfx.play("hover")
 		hovered = h
+		hovered_relic = -1
+		for i in Run.data.get("relics", []).size():
+			if _relic_rect(i).has_point(event.position):
+				hovered_relic = i
 		hovered_unit = -1
 		for i in Run.data.army.size():
 			if Rect2(_unit_pos(i), Vector2(32, 32)).has_point(event.position):
@@ -394,7 +464,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _kind_info(kind: String) -> Array:
 	return {"battle": [RemorseGame.PAWN, "Escaramuça"], "elite": [RemorseGame.KNIGHT, "Tropa de elite"],
 		"boss": [RemorseGame.KING, Run.BOSS_NAME], "chapel": [0, "Capela"], "shop": [0, "Mercado"],
-		"grave": [0, "Cemitério"]}[kind]
+		"grave": [0, "Cemitério"], "tavern": [0, "Taverna"]}[kind]
 
 
 ## Desenha o ícone de uma parada centrado em c, com pixels de tamanho px.
@@ -511,6 +581,8 @@ func _draw() -> void:
 	draw_string(f, plate.position + Vector2(0, 20), Run.ACT_TITLE, HORIZONTAL_ALIGNMENT_CENTER, plate.size.x,
 		UI.FS_TEXT, UI.INK)
 
+	_draw_relics()
+
 	# exército (coluna da esquerda)
 	_panel.draw(ci, ARMY_BOX)
 	var ap := Rect2(ARMY_BOX.position.x + 8, ARMY_BOX.position.y - 8, ARMY_BOX.size.x - 16, 22)
@@ -559,13 +631,13 @@ func _draw() -> void:
 	draw_multiline_string(f, Vector2(x0, y), pw[1], HORIZONTAL_ALIGNMENT_LEFT, INFO_BOX.size.x - 20, UI.FS_SMALL,
 		-1, UI.CREAM)
 	# legenda em duas colunas
-	var ly0 := INFO_BOX.end.y - 62
+	var ly0 := INFO_BOX.end.y - 86
 	draw_rect(Rect2(x0, ly0 - 6, INFO_BOX.size.x - 20, 1), UI.WINE)
 	var names := {"battle": "Luta", "elite": "Elite", "boss": "Chefe"}
-	var keys := ["battle", "elite", "boss", "chapel", "shop", "grave"]
+	var keys := ["battle", "elite", "boss", "tavern", "chapel", "shop", "grave"]
 	for n in keys.size():
 		var k: String = keys[n]
-		var lp := Vector2(x0 + (n / 3) * 58, ly0 + (n % 3) * 18)
+		var lp := Vector2(x0 + (n / 4) * 58, ly0 + (n % 4) * 17)
 		if k in Run.STOPS:
 			_draw_stop_icon(self, k, lp + Vector2(8, 8), 1.0)
 		else:
@@ -575,6 +647,31 @@ func _draw() -> void:
 		draw_string(f, lp + Vector2(18, 13), names.get(k, _kind_info(k)[1]), HORIZONTAL_ALIGNMENT_LEFT,
 			-1, UI.FS_UI, UI.CREAM)
 
+
+
+func _relic_rect(i: int) -> Rect2:
+	return Rect2(RELIC_BAR + Vector2(i * 28, 0), Vector2(24, 24))
+
+
+func _draw_relics() -> void:
+	var relics: Array = Run.data.get("relics", [])
+	var ci := get_canvas_item()
+	if relics.is_empty():
+		draw_string(UI.font(), RELIC_BAR + Vector2(0, 17), "sem relíquias", HORIZONTAL_ALIGNMENT_LEFT, -1,
+			UI.FS_UI, Color(UI.ROSE_L, 0.6))
+		return
+	for i in relics.size():
+		var r := _relic_rect(i)
+		if i == hovered_relic:
+			r.position.y -= 2
+		PixelBox.make(UI.PLUM, {"rim": UI.WINE, "rim_width": 1, "depth": 2, "depth_color": UI.INK}).draw(ci, r)
+		var rows: Array = Run.RELICS[relics[i]][2]
+		var o := (r.get_center() - Vector2(rows[0].length(), rows.size())).round()
+		for y in rows.size():
+			var row: String = rows[y]
+			for x in row.length():
+				if row[x] != ".":
+					draw_rect(Rect2(o + Vector2(x, y) * 2, Vector2(2, 2)), ICON_COLORS[row[x]])
 
 
 ## Dicas (nó e soldado sob o mouse), num filho desenhado por cima do mapa.
@@ -593,7 +690,8 @@ func _draw_tips() -> void:
 			tip = "%s  -  poder: %s" % [title, Run.boss_power()[0]]
 		elif node.kind in Run.STOPS:
 			tip = {"chapel": "Capela  -  absolve todo o exército", "shop": "Mercado  -  gaste seu ouro",
-				"grave": "Cemitério  -  traga um caído de volta"}[node.kind]
+				"grave": "Cemitério  -  traga um caído de volta",
+				"tavern": "Taverna  -  recrute alguém (de graça, chega bêbado)"}[node.kind]
 		if node.done:
 			tip = title + "  (vencida)"
 		var r := _node_rect(hovered[0], hovered[1])
@@ -604,6 +702,15 @@ func _draw_tips() -> void:
 			tp.y = r.end.y + 6
 		UI.plaque_box().draw(ci, Rect2(tp, Vector2(w, 26)))
 		c.draw_string(f, tp + Vector2(0, 17), tip, HORIZONTAL_ALIGNMENT_CENTER, w, UI.FS_UI, UI.INK)
+	var relics: Array = d.get("relics", [])
+	if hovered_relic >= 0 and hovered_relic < relics.size():
+		var rel: Array = Run.RELICS[relics[hovered_relic]]
+		var label := "%s: %s" % [rel[0], rel[1]]
+		var w := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_UI).x + 18
+		var rr := _relic_rect(hovered_relic)
+		var tp := Vector2(clampf(rr.get_center().x - w / 2, 8, 632 - w), rr.end.y + 6)
+		UI.plaque_box().draw(ci, Rect2(tp, Vector2(w, 26)))
+		c.draw_string(f, tp + Vector2(0, 17), label, HORIZONTAL_ALIGNMENT_CENTER, w, UI.FS_UI, UI.INK)
 	if hovered_unit >= 0 and hovered_unit < d.army.size():
 		var u: Dictionary = d.army[hovered_unit]
 		var label := "%s, %s%s" % [u.name, RemorseGame.NAME_PT[u.type], " (culpado)" if u.guilty else ""]

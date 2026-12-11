@@ -71,6 +71,7 @@ var ai_color := -1                ## -1 = dois jogadores
 var run_mode := false             ## batalha da campanha
 var start_counts := [START_COUNT, START_COUNT]
 var boss_power := ""              ## poder do chefe nesta batalha (campanha)
+var rosary_uid := -1   ## relíquia Rosário: quem foi salvo nesta batalha
 var boss_moves := 0
 var unit_of := {}                 ## id da peça no tabuleiro -> soldado do exército (campanha)
 var ai_level := 1
@@ -174,8 +175,42 @@ func _setup_run_battle() -> void:
 			mine.sort_custom(func(a, b): return Run.VALUE[a.type] > Run.VALUE[b.type])
 			for p in mine.slice(0, 3):
 				p.guilty = true
+	_apply_relics()
 	if boss_power != "":
 		_announce_boss.call_deferred()
+
+
+## Relíquias da campanha que valem durante a batalha.
+func _apply_relics() -> void:
+	rosary_uid = -1
+	var W := RemorseGame.WHITE
+	if Run.has_relic("ferradura"):
+		game.immune_types[W] = [RemorseGame.KNIGHT]
+		for s in 64:
+			var p = game.piece_at(s)
+			if p != null and p.color == W and p.type == RemorseGame.KNIGHT:
+				p.guilty = false
+	if Run.has_relic("agua_benta"):
+		var best = null
+		for s in 64:
+			var p = game.piece_at(s)
+			if p != null and p.color == W and p.guilty and (best == null or Run.VALUE[p.type] > Run.VALUE[best[0].type]):
+				best = [p, s]
+		if best != null:
+			best[0].guilty = false
+			get_tree().create_timer(0.6).timeout.connect(
+				_popup.bind("Água Benta!", _sq_pos(best[1]) + Vector2(16, 0), UI.GOLD))
+	if Run.has_relic("estandarte"):
+		for r in [1, 2]:
+			var placed := false
+			for f in [4, 3, 5, 2, 6, 1, 7, 0]:
+				var sq := RemorseGame.sq(f, r)
+				if game.piece_at(sq) == null:
+					game._spawn(sq, RemorseGame.PAWN, W)
+					placed = true
+					break
+			if placed:
+				break
 
 
 func _announce_boss() -> void:
@@ -218,6 +253,10 @@ func _survivors() -> Array:
 		var p = game.piece_at(s)
 		if p != null and p.color == RemorseGame.WHITE and unit_of.has(p.id):
 			out.append({"uid": unit_of[p.id].uid, "type": p.type, "guilty": p.guilty})
+	if rosary_uid >= 0:
+		var u := Run.unit_by_uid(rosary_uid)
+		if not u.is_empty():
+			out.append({"uid": u.uid, "type": u.type, "guilty": u.guilty})
 	return out
 
 
@@ -779,8 +818,14 @@ func _land() -> void:
 			"rv": dir * randf_range(8, 14), "t": 0.0})
 		_dust(gp + Vector2(0, 14), 12, [UI.CREAM, UI.RED, UI.MAGENTA, UI.GOLD])
 		if run_mode and unit_of.has(g.id):
-			get_tree().create_timer(0.3).timeout.connect(
-				_popup.bind("%s caiu..." % unit_of[g.id].name, gp - Vector2(0, 14), Color("#d9b8c0")))
+			var u: Dictionary = unit_of[g.id]
+			var txt := "%s caiu..." % u.name
+			var col := Color("#d9b8c0")
+			if rosary_uid < 0 and Run.has_relic("rosario") and u.type != RemorseGame.KING:
+				rosary_uid = u.uid
+				txt = "%s foi salvo pelo Rosário" % u.name
+				col = UI.GOLD
+			get_tree().create_timer(0.3).timeout.connect(_popup.bind(txt, gp - Vector2(0, 14), col))
 	if not fx.ghosts.is_empty():
 		_kick(5.0)
 		_hitstop(0.07)

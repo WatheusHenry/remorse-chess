@@ -80,6 +80,22 @@ func _init() -> void:
 	play(g, "a1", "c3")
 	check(g.absolving_ids().is_empty(), "excomunhao: bispo nao comeca absolvicao")
 
+	print("== reliquia ferradura")
+	g = G.new(); g.clear_board()
+	g._spawn(_s("e1"), G.KING, G.WHITE)
+	g._spawn(_s("e8"), G.KING, G.BLACK)
+	g._spawn(_s("b1"), G.KNIGHT, G.WHITE)
+	g._spawn(_s("b3"), G.BISHOP, G.WHITE)
+	g._spawn(_s("c3"), G.PAWN, G.BLACK)
+	g._spawn(_s("a4"), G.PAWN, G.BLACK)
+	g.immune_types[G.WHITE] = [G.KNIGHT]
+	play(g, "b1", "c3")
+	check(not g.piece_at(_s("c3")).guilty, "ferradura: cavalo captura sem culpa")
+	g.turn = G.WHITE
+	play(g, "b3", "a4")
+	check(g.piece_at(_s("a4")).guilty, "ferradura: bispo continua ficando culpado")
+	check(g.clone().immune_types[G.WHITE] == [G.KNIGHT], "clone copia imunidade")
+
 	print("== culpada nao da xeque")
 	g = G.new(); g.clear_board()
 	g._spawn(_s("e1"), G.KING, G.WHITE)
