@@ -29,14 +29,14 @@ func _ready() -> void:
 			"spin": randf_range(-0.6, 0.6)})
 
 	buttons = VBoxContainer.new()
-	buttons.position = Vector2(250, 170)
-	buttons.size = Vector2(140, 0)
-	buttons.add_theme_constant_override("separation", 4)
+	buttons.position = Vector2(236, 162)
+	buttons.size = Vector2(168, 0)
+	buttons.add_theme_constant_override("separation", 7)
 	add_child(buttons)
 	var list := [["Campanha", _on_campaign], ["Partida livre", _on_play], ["Como jogar", func(): Tutorial.open(self)],
 		["Configurações", func(): Panels.open_settings(self)], ["Sair", func(): get_tree().quit()]]
 	for i in list.size():
-		var b := UI.button(list[i][0], list[i][1], 140)
+		var b := UI.button(list[i][0], list[i][1], 168)
 		buttons.add_child(b)
 		# entrada em cascata
 		b.modulate.a = 0.0
@@ -50,14 +50,14 @@ func _on_campaign() -> void:
 		Run.new_run()
 		Fx.change_scene(RUN_SCENE)
 		return
-	var vb := UI.overlay(self, "Campanha", 220)
+	var vb := UI.overlay(self, "Campanha", 250)
 	var layer: Control = vb.get_meta("overlay")
 	vb.add_child(UI.button("Continuar", func():
 		if Run.load_save():
 			Fx.change_scene(RUN_SCENE)))
 	vb.add_child(UI.button("Nova campanha", func():
 		layer.queue_free()
-		var cv := UI.overlay(self, "Começar de novo?", 240)
+		var cv := UI.overlay(self, "Começar de novo?", 270)
 		var cl: Control = cv.get_meta("overlay")
 		var warn := UI.label("A campanha salva será perdida.", UI.FS_UI, UI.C_DIM)
 		warn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -69,11 +69,11 @@ func _on_campaign() -> void:
 
 func _on_play() -> void:
 	Run.data = {}   # partida livre: nada da campanha (o save continua no disco)
-	var vb := UI.overlay(self, "Partida livre", 280)
+	var vb := UI.overlay(self, "Partida livre", 310)
 	var layer: Control = vb.get_meta("overlay")
 	vb.add_child(UI.label("Adversário", UI.FS_UI, UI.C_DIM))
 	var ai_box := VBoxContainer.new()
-	ai_box.add_theme_constant_override("separation", 6)
+	ai_box.add_theme_constant_override("separation", 8)
 	vb.add_child(UI.choice_row(["Computador", "2 jogadores"], 0 if Settings.vs_ai else 1,
 		func(i): Settings.set_value("vs_ai", i == 0); ai_box.visible = i == 0))
 	ai_box.visible = Settings.vs_ai
@@ -88,7 +88,7 @@ func _on_play() -> void:
 	spacer.custom_minimum_size.y = 4
 	vb.add_child(spacer)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation", 8)
 	vb.add_child(row)
 	var back := UI.button("Voltar", func(): layer.queue_free())
 	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -137,8 +137,7 @@ func _draw() -> void:
 		draw_texture_rect_region(TEX_PIECES, Rect2(-16, -16, 32, 32),
 			Rect2((o.type - 1) * 32, o.color * 32, 32, 32), Color(shade, shade * 0.85, shade * 0.9, 1))
 		if o.guilty:
-			draw_texture_rect_region(TEX_ICONS, Rect2(Vector2(7, -15), Vector2(7, 10)), Rect2(30, 0, 7, 10),
-				Color(1, 1, 1, shade))
+			UI.draw_guilt_cloud(self, Vector2(-16, -16), anim_t, o.ang, shade)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 	# título: letras ondulando com contorno grosso e sombra dura
@@ -187,9 +186,8 @@ func _deco(pos: Vector2, type: int, color: int, guilty: bool, bob: float, rot: f
 	draw_texture_rect_region(TEX_ICONS, Rect2(pos + Vector2(8, 50), Vector2(48, 14)), Rect2(0, 16, 24, 7))
 	draw_set_transform(pos + Vector2(32, 64), rot, Vector2(2, 2))
 	if guilty:
-		draw_texture_rect_region(TEX_ICONS, Rect2(Vector2(-14, -7), Vector2(28, 9)), Rect2(0, 0, 28, 9))
-	UI.draw_piece(self, type, color, Vector2(-16, -32 - bob / 2.0), false)
+		UI.draw_guilt_token(self, Vector2(-16, -32))
+	UI.draw_piece(self, type, color, Vector2(-16, -32 - bob / 2.0), false, UI.GUILT_TINT if guilty else Color.WHITE)
 	if guilty:
-		var tb := 1 if fmod(anim_t, 1.2) < 0.6 else 0
-		draw_texture_rect_region(TEX_ICONS, Rect2(Vector2(7, -31 + tb), Vector2(7, 10)), Rect2(30, 0, 7, 10))
+		UI.draw_guilt_cloud(self, Vector2(-16, -32 - bob / 2.0), anim_t, pos.x * 0.01)
 	draw_set_transform_matrix(Transform2D.IDENTITY)

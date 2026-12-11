@@ -1,3 +1,4 @@
 .godot/
 /dist/
 *.tmp
+__pycache__/

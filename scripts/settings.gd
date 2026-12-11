@@ -5,7 +5,6 @@ signal changed
 
 const PATH := "user://settings.cfg"
 
-var guilty_give_check := false
 var sound_on := true
 var volume := 0.8           ## efeitos
 var music_on := true
@@ -25,7 +24,6 @@ var onboarded := false   ## já viu o tutorial da primeira partida
 func _ready() -> void:
 	var cf := ConfigFile.new()
 	if cf.load(PATH) == OK:
-		guilty_give_check = cf.get_value("rules", "guilty_give_check", guilty_give_check)
 		sound_on = cf.get_value("audio", "sound_on", sound_on)
 		volume = cf.get_value("audio", "volume", volume)
 		music_on = cf.get_value("audio", "music_on", music_on)
@@ -45,7 +43,6 @@ func set_value(key: String, value) -> void:
 	set(key, value)
 	_apply()
 	var cf := ConfigFile.new()
-	cf.set_value("rules", "guilty_give_check", guilty_give_check)
 	cf.set_value("audio", "sound_on", sound_on)
 	cf.set_value("audio", "volume", volume)
 	cf.set_value("audio", "music_on", music_on)

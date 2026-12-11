@@ -35,7 +35,7 @@ const STEPS := [
 	 "text": "Um bispo que captura se absolve sozinho no fim do seu próximo lance. Perdeu os bispos? Ninguém é absolvido, até um peão promover a bispo.",
 	 "pieces": [[B, W, 2, 1, true], [P, W, 0, 2, false], [P, W, 4, 2, false]], "gold": [2, 1]},
 	{"title": "Xeque-mate",
-	 "text": "Vence quem der [color=#ffb0bf]xeque-mate[/color]. Peças culpadas não dão xeque (dá pra mudar em Configurações). [color=#f0c9cf]Esc pausa o jogo.[/color] Boa partida!",
+	 "text": "Vence quem der [color=#ffb0bf]xeque-mate[/color]. Peças culpadas não capturam, mas [color=#ffb0bf]dão xeque[/color] e podem dar o mate. [color=#f0c9cf]Esc pausa o jogo.[/color] Boa partida!",
 	 "pieces": [[K, BL, 2, 0, false], [Q, W, 2, 2, false], [R, W, 0, 0, false]], "check": [2, 0]},
 ]
 
@@ -62,7 +62,7 @@ static func open(parent: Control, on_done := Callable()) -> Control:
 	text.custom_minimum_size = Vector2(340, 0)
 	vb.add_child(text)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation", 8)
 	vb.add_child(row)
 
 	var finish := func():
@@ -122,14 +122,13 @@ func _draw() -> void:
 	for p in st.pieces:
 		var pos := o + Vector2(p[2], p[3]) * SQ
 		if p[4]:
-			draw_texture_rect_region(TEX_ICONS, Rect2(pos + Vector2(2, 25), Vector2(28, 9)), Rect2(0, 0, 28, 9))
+			UI.draw_guilt_token(self, pos)
 		var lift := 0.0
 		if st.has("select") and p[2] == st.select[0] and p[3] == st.select[1]:
 			lift = -2.0 - roundf(1.5 + 1.5 * sin(t * 8.0))
-		UI.draw_piece(self, p[0], p[1], pos + Vector2(0, lift))
+		UI.draw_piece(self, p[0], p[1], pos + Vector2(0, lift), true, UI.GUILT_TINT if p[4] else Color.WHITE)
 		if p[4]:
-			var bob := 0 if fmod(t, 1.2) < 0.6 else 1
-			draw_texture_rect_region(TEX_ICONS, Rect2(pos + Vector2(23, 1 + bob), Vector2(7, 10)), Rect2(30, 0, 7, 10))
+			UI.draw_guilt_cloud(self, pos + Vector2(0, lift), t, p[2] * 0.3)
 	for c in st.get("caps", []):
 		_corners(_sq(o, c).grow(-1 + round(pulse)), Color(UI.RED, 0.85))
 	for x in st.get("x", []):

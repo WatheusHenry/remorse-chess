@@ -1,0 +1,45 @@
+class_name MapArt
+extends RefCounted
+## Regiões da folha assets/sprites/map.png (gerada por tools/gen_map_art.py).
+
+const TEX := preload("res://assets/sprites/map.png")
+const BUILDING := {"battle": 0, "elite": 1, "chapel": 2, "shop": 3, "grave": 4, "tavern": 5}
+const ICON := {"gold": 0, "skull": 1, "sword": 2, "guilt": 3}
+const RELIC := {"rosario": 0, "agua_benta": 1, "moeda": 2, "estandarte": 3, "mortalha": 4, "ferradura": 5}
+const DECO_COUNT := 8   ## árvore, pinheiro, arbusto, pedras, capim, flores, árvore seca, toco
+const R_FORTRESS := Rect2(0, 52, 68, 68)
+const R_CAMP := Rect2(68, 52, 36, 36)
+
+static var _cache := {}
+
+
+static func building(kind: String) -> Rect2:
+	if kind == "boss":
+		return R_FORTRESS
+	return Rect2(BUILDING[kind] * 52, 0, 52, 52)
+
+
+static func icon(name: String) -> Rect2:
+	return Rect2(104 + ICON[name] * 16, 52, 16, 16)
+
+
+static func deco(i: int) -> Rect2:
+	return Rect2(104 + i * 20, 72, 20, 20)
+
+
+static func relic(key: String) -> Rect2:
+	return Rect2(104 + RELIC[key] * 20, 92, 20, 20)
+
+
+static func tex(r: Rect2) -> AtlasTexture:
+	if not _cache.has(r):
+		var a := AtlasTexture.new()
+		a.atlas = TEX
+		a.region = r
+		_cache[r] = a
+	return _cache[r]
+
+
+## Desenha um ícone 16x16 (ouro, caveira...) com o canto em pos.
+static func draw_icon(ci: CanvasItem, name: String, pos: Vector2) -> void:
+	ci.draw_texture_rect_region(TEX, Rect2(pos, Vector2(16, 16)), icon(name))

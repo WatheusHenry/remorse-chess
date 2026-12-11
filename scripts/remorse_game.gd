@@ -15,11 +15,8 @@ const ROOK := 4
 const QUEEN := 5
 const KING := 6
 
-## Peças culpadas são pacifistas: não capturam. Se false (padrão), elas também não dão
-## xeque, pois não ameaçam ninguém. Com true, culpadas ainda dão xeque/mate.
-## Consequência do false: a peça que captura fica culpada na hora, então um lance de
-## captura nunca dá xeque com a própria peça (só xeque descoberto).
-var guilty_give_check := false
+## Peças culpadas não capturam outras peças, mas continuam ameaçando o rei: dão xeque
+## e xeque-mate normalmente. Regra fixa (não há opção para mudar).
 ## Campanha: quem fica só com o rei perde na hora ("debandada").
 var rout_wins := false
 ## Poderes de chefe (por cor): nunca ficam culpadas / bispos não absolvem /
@@ -142,10 +139,11 @@ func has_bishop(color: int) -> bool:
 
 # ---------------------------------------------------------------- ataques
 
+## Culpadas também contam: elas não capturam peças, mas ameaçam o rei.
 func _can_threaten(p) -> bool:
-	return p != null and (guilty_give_check or not p.guilty)
+	return p != null
 
-## A casa `s` está atacada por alguma peça (não culpada) de `by_color`?
+## A casa `s` está atacada por alguma peça de `by_color`?
 func is_attacked(s: int, by_color: int) -> bool:
 	var f := file_of(s)
 	var r := rank_of(s)
@@ -544,7 +542,6 @@ func clone() -> RemorseGame:
 	g.next_id = next_id
 	g.pending = pending.duplicate(true)
 	g.result = result
-	g.guilty_give_check = guilty_give_check
 	g.rout_wins = rout_wins
 	g.guilt_immune = guilt_immune.duplicate()
 	g.no_absolve = no_absolve.duplicate()

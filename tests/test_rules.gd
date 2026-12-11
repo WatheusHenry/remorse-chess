@@ -96,15 +96,15 @@ func _init() -> void:
 	check(g.piece_at(_s("a4")).guilty, "ferradura: bispo continua ficando culpado")
 	check(g.clone().immune_types[G.WHITE] == [G.KNIGHT], "clone copia imunidade")
 
-	print("== culpada nao da xeque")
+	print("== culpada da xeque (regra fixa)")
 	g = G.new(); g.clear_board()
 	g._spawn(_s("e1"), G.KING, G.WHITE)
 	g._spawn(_s("e8"), G.KING, G.BLACK)
 	g._spawn(_s("e5"), G.ROOK, G.WHITE, true)
-	check(not g.in_check(G.BLACK), "torre culpada na coluna nao da xeque")
-	check(not find(g, "e8", "e7").is_empty() or true, "-")
+	check(g.in_check(G.BLACK), "torre culpada na coluna da xeque")
 	g.turn = G.BLACK
-	check(not find(g, "e8", "e7").is_empty(), "rei pode ir para casa 'atacada' por culpada")
+	check(find(g, "e8", "e7").is_empty(), "rei nao pode ir para casa atacada por culpada")
+	check(not find(g, "e8", "d8").is_empty(), "rei pode sair da coluna")
 
 	print("== absolvicao pelo bispo")
 	g = G.new(); g.clear_board()
@@ -158,20 +158,13 @@ func _init() -> void:
 	play(g, "b7", "b8", G.BISHOP)
 	check(g.has_bishop(G.WHITE) and g.piece_at(_s("b8")).type == G.BISHOP, "promoveu a bispo")
 
-	print("== mate do pastor: culpada NAO da xeque (padrao)")
+	print("== mate do pastor: dama culpada da mate")
 	g = G.new()
-	play(g, "e2", "e4"); play(g, "e7", "e5"); play(g, "f1", "c4"); play(g, "b8", "c6")
-	play(g, "d1", "h5"); play(g, "g8", "f6"); play(g, "h5", "f7")
-	check(g.result == "" and not g.in_check(G.BLACK), "Dxf7 nao e mate: dama ficou culpada")
-
-	print("== mate do pastor: opcao culpada DA xeque")
-	g = G.new()
-	g.guilty_give_check = true
 	play(g, "e2", "e4"); play(g, "e7", "e5"); play(g, "f1", "c4"); play(g, "b8", "c6")
 	play(g, "d1", "h5"); play(g, "g8", "f6"); play(g, "h5", "f7")
 	check(g.result.begins_with("Xeque-mate"), "xeque-mate detectado: " + g.result)
 
-	print("== dama culpada nao da mate")
+	print("== dama culpada nao captura")
 	g = G.new()
 	play(g, "e2", "e4"); play(g, "e7", "e5"); play(g, "f1", "c4"); play(g, "b8", "c6")
 	g.piece_at(_s("d1")).guilty = true

@@ -13,8 +13,6 @@ const PIECES_TEX := preload("res://assets/sprites/pieces.png")
 
 const TEX_BOARD := preload("res://assets/sprites/board.png")
 const TEX_ICONS := preload("res://assets/sprites/icons.png")
-const R_TOKEN := Rect2(0, 0, 28, 9)
-const R_TEAR := Rect2(30, 0, 7, 10)
 const R_X := Rect2(40, 0, 11, 11)
 const R_SHADOW := Rect2(0, 16, 24, 7)
 const R_SPARKLE := Rect2(30, 16, 7, 7)
@@ -72,6 +70,10 @@ var run_mode := false             ## batalha da campanha
 var start_counts := [START_COUNT, START_COUNT]
 var boss_power := ""              ## poder do chefe nesta batalha (campanha)
 var rosary_uid := -1   ## relíquia Rosário: quem foi salvo nesta batalha
+var _clouds: Array = []   ## nuvens de culpa a desenhar por cima das peças: [canto, fase]
+var deploying := false ## campanha: montando a formação antes da batalha
+var deploy_drag := -1
+var _deploy_ui: Control
 var boss_moves := 0
 var unit_of := {}                 ## id da peça no tabuleiro -> soldado do exército (campanha)
 var ai_level := 1
@@ -88,8 +90,6 @@ func _ready() -> void:
 	Music.play("game")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	game.guilty_give_check = Settings.guilty_give_check
-	Settings.changed.connect(func(): game.guilty_give_check = Settings.guilty_give_check)
 
 	_panel_box = PixelBox.make(UI.ROSE_D, {"rim": UI.ROSE, "rim_width": 2, "shadow": 4, "corner": 4,
 		"depth": 5, "depth_color": UI.WINE})
@@ -151,6 +151,7 @@ func _setup_run_battle() -> void:
 		var u: Dictionary = army[e[1]]
 		var p := game._spawn(e[0], u.type, RemorseGame.WHITE, u.guilty and u.type != RemorseGame.KING)
 		unit_of[p.id] = u
+	_load_placement()
 	var enemy: Array = [RemorseGame.KING]
 	enemy.append_array(node.enemy)
 	for e in Run.formation(enemy, RemorseGame.BLACK):
@@ -176,8 +177,156 @@ func _setup_run_battle() -> void:
 			for p in mine.slice(0, 3):
 				p.guilty = true
 	_apply_relics()
+	_start_deploy()
 	if boss_power != "":
 		_announce_boss.call_deferred()
+
+
+# ---------------------------------------------------------------- formação (campanha)
+
+## Casas onde dá para posicionar: as 2 primeiras fileiras das brancas.
+func _deploy_squares() -> Array:
+	var out: Array = []
+	for r in 2:
+		for f in 8:
+			out.append(RemorseGame.sq(f, r))
+	return out
+
+
+## Ordem de casas livres para uma peça sem lugar salvo (parecida com a formação padrão).
+func _fallback_order(type: int) -> Array:
+	var files := [4, 3, 2, 5, 1, 6, 0, 7]
+	var ranks := [1, 0] if type == RemorseGame.PAWN else [0, 1]
+	var out: Array = []
+	for r in ranks:
+		for f in files:
+			out.append(RemorseGame.sq(f, r))
+	return out
+
+
+## Tira as brancas do tabuleiro (devolve as peças).
+func _lift_white() -> Array:
+	var mine: Array = []
+	for s in 64:
+		var p = game.board[s]
+		if p != null and p.color == RemorseGame.WHITE:
+			mine.append(p)
+			game.board[s] = null
+	return mine
+
+
+## Usa a formação da batalha anterior (soldado -> casa), quando ainda dá.
+func _load_placement() -> void:
+	var saved: Dictionary = Run.data.get("placement", {})
+	if saved.is_empty():
+		return
+	var zone := _deploy_squares()
+	var rest: Array = []
+	for p in _lift_white():
+		var uid: int = unit_of[p.id].uid if unit_of.has(p.id) else -1
+		var target: int = saved.get(uid, -1)
+		if target in zone and game.board[target] == null:
+			game.board[target] = p
+		else:
+			rest.append(p)
+	for p in rest:
+		for s in _fallback_order(p.type):
+			if game.board[s] == null:
+				game.board[s] = p
+				break
+
+
+func _start_deploy() -> void:
+	deploying = true
+	deploy_drag = -1
+	var box := VBoxContainer.new()
+	box.position = Vector2(98, 34)
+	box.custom_minimum_size.x = 74
+	box.add_theme_constant_override("separation", 8)
+	add_child(box)
+	_deploy_ui = box
+	var cc := CenterContainer.new()
+	cc.add_child(UI.plaque("Formação", UI.FS_UI))
+	box.add_child(cc)
+	var l := UI.label("Clique ou arraste para trocar as peças de lugar. Só nas 2 primeiras fileiras.", UI.FS_SMALL)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	l.custom_minimum_size.x = 74
+	box.add_child(l)
+	box.add_child(UI.button("Lutar!", _end_deploy))
+	box.add_child(UI.button("Padrão", _reset_formation))
+
+
+func _reset_formation() -> void:
+	var mine := _lift_white()
+	var types: Array = []
+	for p in mine:
+		types.append(p.type)
+	for e in Run.formation(types, RemorseGame.WHITE):
+		game.board[e[0]] = mine[e[1]]
+		squash[mine[e[1]].id] = SQUASH_TIME
+	selected = -1
+	Sfx.play("castle")
+
+
+func _end_deploy() -> void:
+	deploying = false
+	selected = -1
+	var placement := {}
+	for s in 64:
+		var p = game.board[s]
+		if p != null and p.color == RemorseGame.WHITE and unit_of.has(p.id):
+			placement[unit_of[p.id].uid] = s
+	Run.data.placement = placement
+	Run.save()
+	if _deploy_ui != null:
+		_deploy_ui.queue_free()
+		_deploy_ui = null
+	_popup("À batalha!", Vector2(320, 170), UI.GOLD)
+	_kick(3.0)
+
+
+func _deploy_swap(a: int, b: int) -> void:
+	var pa = game.board[a]
+	var pb = game.board[b]
+	game.board[b] = pa
+	game.board[a] = pb
+	for p in [pa, pb]:
+		if p != null:
+			squash[p.id] = SQUASH_TIME
+	Sfx.play("move")
+	_dust(_sq_pos(b) + Vector2(16, 30), 4, [UI.CREAM, UI.CREAM_D])
+
+
+func _deploy_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		hovered = _sq_from_pos(event.position)
+		return
+	if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
+		return
+	var s := _sq_from_pos(event.position)
+	var zone := _deploy_squares()
+	if event.pressed:
+		if selected >= 0 and s in zone and s != selected:
+			_deploy_swap(selected, s)
+			selected = -1
+			deploy_drag = -1
+			return
+		var p = game.piece_at(s) if s >= 0 else null
+		if p != null and p.color == RemorseGame.WHITE:
+			selected = s
+			deploy_drag = s
+			Sfx.play("select")
+		else:
+			selected = -1
+			deploy_drag = -1
+			if s >= 0:
+				Sfx.play("blocked")
+	else:
+		# soltou em outra casa: foi um arrasto
+		if deploy_drag >= 0 and s in zone and s != deploy_drag and selected == deploy_drag:
+			_deploy_swap(deploy_drag, s)
+			selected = -1
+		deploy_drag = -1
 
 
 ## Relíquias da campanha que valem durante a batalha.
@@ -201,7 +350,7 @@ func _apply_relics() -> void:
 			get_tree().create_timer(0.6).timeout.connect(
 				_popup.bind("Água Benta!", _sq_pos(best[1]) + Vector2(16, 0), UI.GOLD))
 	if Run.has_relic("estandarte"):
-		for r in [1, 2]:
+		for r in [1, 0]:
 			var placed := false
 			for f in [4, 3, 5, 2, 6, 1, 7, 0]:
 				var sq := RemorseGame.sq(f, r)
@@ -215,7 +364,7 @@ func _apply_relics() -> void:
 
 func _announce_boss() -> void:
 	var pw: Array = Run.BOSS_POWERS[boss_power]
-	var vb := UI.overlay(self, Run.BOSS_NAME, 280)
+	var vb := UI.overlay(self, Run.BOSS_NAME, 300)
 	pause_layer = vb.get_meta("overlay")
 	var name_l := UI.label("Poder: " + pw[0], UI.FS_UI, UI.GOLD)
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -367,10 +516,6 @@ func _spawn_ambient(delta: float) -> void:
 			guilty.append(s)
 		if absolving.has(p.id):
 			_spark(_sq_pos(s) + Vector2(randf_range(4, 28), randf_range(2, 24)), 1)
-	if not guilty.is_empty():
-		var s: int = guilty.pick_random()
-		particles.append({"pos": _sq_pos(s) + Vector2(26, 11), "vel": Vector2(randf_range(-6, 6), 10),
-			"t": 0.0, "life": 0.7, "color": C_TEARDROP, "size": 2, "kind": "drop", "grav": 160.0})
 
 
 func _dust(at: Vector2, n: int, colors: Array) -> void:
@@ -454,6 +599,8 @@ func _draw() -> void:
 			draw_rect(rect, Color(1.0, 0.15, 0.25, 0.35 + 0.3 * pulse))
 		if s == hovered and s != selected and _interactive() and not _ai_turn() and promo_pending.is_empty():
 			UI.pixel_frame(self, rect, Color(1, 1, 1, 0.5))
+		if deploying and RemorseGame.rank_of(s) < 2:
+			draw_rect(rect, Color(UI.GOLD, 0.16 + 0.10 * pulse))
 		if s == selected:
 			draw_rect(rect, Color(UI.GOLD, 0.25))
 			UI.pixel_frame(self, rect, UI.GOLD, 2)
@@ -475,6 +622,7 @@ func _draw() -> void:
 			var o := (SQ - k) / 2
 			draw_rect(Rect2(p0 + Vector2(o, o + 2), Vector2(k, k)), C_MOVE)
 
+	_clouds.clear()
 	# fantasmas: peças que vão ser capturadas continuam no lugar até a outra pousar
 	if not move_fx.is_empty():
 		for g in move_fx.ghosts:
@@ -523,6 +671,9 @@ func _draw() -> void:
 			_draw_piece_at(p.type, p.color, ground.round(), p.guilty, -roundf(hop), 1.0 - 0.08 * sin(PI * k),
 				1.0 + 0.1 * sin(PI * k))
 
+	for cl in _clouds:
+		UI.draw_guilt_cloud(self, cl[0], anim_t, cl[1])
+
 	for fl in flying:
 		draw_set_transform(fl.pos, fl.rot, Vector2.ONE)
 		UI.draw_piece(self, fl.type, fl.color, Vector2(-16, -16), false)
@@ -565,14 +716,14 @@ func _draw_piece_at(type: int, color: int, p0: Vector2, guilty: bool, lift := 0.
 	var sw := roundf(R_SHADOW.size.x * sh)
 	draw_texture_rect_region(TEX_ICONS, Rect2(p0 + Vector2(16 - sw / 2, 25), Vector2(sw, R_SHADOW.size.y)), R_SHADOW)
 	if guilty:
-		draw_texture_rect_region(TEX_ICONS, Rect2(p0 + Vector2(2, 25), R_TOKEN.size), R_TOKEN)
+		UI.draw_guilt_token(self, p0)
 	var base := p0 + Vector2(16, 32 + lift)
 	draw_set_transform(base, 0.0, Vector2(sx, sy))
-	UI.draw_piece(self, type, color, Vector2(-16, -32), false)
-	if guilty:
-		var bob := 0 if fmod(anim_t + p0.x * 0.01, 1.2) < 0.6 else 1
-		draw_texture_rect_region(TEX_ICONS, Rect2(Vector2(7, -31 + bob), R_TEAR.size), R_TEAR)
+	UI.draw_piece(self, type, color, Vector2(-16, -32), false, UI.GUILT_TINT if guilty else Color.WHITE)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
+	if guilty:
+		# a nuvem vai por cima de tudo (desenhada depois das outras peças)
+		_clouds.append([p0 + Vector2(0, lift), (p0.x * 0.37 + p0.y * 0.11)])
 
 
 func _draw_popup(p: Dictionary) -> void:
@@ -690,6 +841,9 @@ func _interactive() -> bool:
 
 func _gui_input(event: InputEvent) -> void:
 	if not _interactive():
+		return
+	if deploying:
+		_deploy_input(event)
 		return
 	if event is InputEventMouseMotion:
 		var h := _sq_from_pos(event.position)
@@ -892,7 +1046,7 @@ func _open_pause() -> void:
 	if pause_layer != null or end_layer != null:
 		return
 	_deselect()
-	var vb := UI.overlay(self, "Pausa", 180)
+	var vb := UI.overlay(self, "Pausa", 230)
 	pause_layer = vb.get_meta("overlay")
 	vb.add_child(UI.button("Continuar", _close_pause))
 	if not run_mode:
@@ -925,7 +1079,7 @@ func _open_end() -> void:
 	if run_mode:
 		_open_run_end()
 		return
-	var vb := UI.overlay(self, title, 240)
+	var vb := UI.overlay(self, title, 260)
 	end_layer = vb.get_meta("overlay")
 	var msg := UI.label(game.result.trim_prefix("Xeque-mate! "))
 	msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

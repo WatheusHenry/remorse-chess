@@ -12,12 +12,13 @@ Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogame
 - **Campanha (roguelike, etapa 1):** atravesse o mapa do *Ato I - A Fronteira* até o chefe (General Cinzento).
   - Você começa com Rei, o bispo **Abade**, Cavalo, Torre e 3 peões, cada soldado com nome (passe o mouse para ver).
   - **Morte permanente:** quem é capturado sai da campanha. **A culpa continua** de uma batalha para a outra; peão promovido continua promovido.
-  - **Mapa vertical:** começa embaixo e sobe por 9 camadas até o chefe no topo (role com a roda do mouse, arrastando ou com ↑/↓). Cada campanha sorteia um mapa diferente: 2 começos, 2 ou 3 caminhos por camada, posições irregulares e às vezes um gargalo onde todos os caminhos se encontram. À esquerda o exército, à direita o resumo (vitórias, caídos, culpados, chefe e poder).
-  - Batalhas: escaramuças (peão no mapa), tropas de elite (cavalo) e o chefe (rei vermelho). Vence quem der xeque-mate **ou** deixar o inimigo só com o rei (debandada).
+  - **Mapa vertical:** começa embaixo e sobe por 9 camadas até o chefe no topo (role com a roda do mouse, arrastando ou com ↑/↓). Cada campanha sorteia um mapa diferente: 2 começos, 2 ou 3 caminhos por camada, posições irregulares e às vezes um gargalo onde todos os caminhos se encontram. À esquerda o exército, com vitórias, caídos e culpados no rodapé; no topo o ouro (com moeda) e as relíquias. Cada parada tem um desenho próprio (tenda, capela, barraca do mercado, cemitério, taverna, fortaleza do chefe), e o caminho tem árvores, pedras e flores.
+  - Batalhas: escaramuças e tropas de elite (no mapa aparecem as peças inimigas que você vai enfrentar, com o total de peças; a elite leva um estandarte vermelho) e o chefe (fortaleza no topo, com nome e poder ao lado). Vence quem der xeque-mate **ou** deixar o inimigo só com o rei (debandada).
   - **O chefe sorteia um poder** a cada campanha (aparece no mapa, ao passar o mouse, e é anunciado no começo da luta):
     *Sem Remorso* (as peças dele nunca ficam culpadas), *Peso na Consciência* (suas 3 peças mais fortes começam culpadas),
     *Terror* (quando ele captura, suas peças vizinhas ficam culpadas), *Reforços* (um peão novo a cada 5 lances dele) e
     *Excomunhão* (seus bispos não absolvem). Poderes ficam em `Run.BOSS_POWERS`; as regras em `remorse_game.gd` (`guilt_immune`, `terror`, `no_absolve`).
+  - **Formação:** antes de cada batalha da campanha você pode reposicionar suas peças nas 2 primeiras fileiras (clique numa e depois na outra, ou arraste, para trocar de lugar). "Padrão" volta à formação automática e "Lutar!" começa. A formação fica salva para as próximas batalhas.
   - Depois de cada vitória você ganha **ouro** (4-6; elite 8-10) e escolhe 1 de 3 voluntários para recrutar (até 15 peças). Na pausa dá para **bater em retirada**: volta ao mapa sem recompensa.
   - **Paradas no caminho** (nós sem batalha):
     - **Capela:** reza e absolve todo o exército. Sempre há uma na última camada antes do chefe.
@@ -40,13 +41,12 @@ Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogame
 - **Jogo:** o tabuleiro fica sobre uma mesa. O rei de cada lado (embaixo à esquerda e em cima à direita) brilha e pula na vez dele, fica vermelho no xeque e mostra "..." quando a IA está pensando. As peças capturadas ficam empilhadas no canto oposto. Os acontecimentos aparecem como textos flutuantes sobre as peças ("CULPA!", "ABSOLVIDO!", "XEQUE!").
 - Clique na peça e depois no destino. Pontos = lances; cantos = capturas; **X vermelho** = captura bloqueada pela culpa.
 - **Esc** (ou o botão II) pausa: continuar, reiniciar, como jogar, configurações, menu. Não dá para desfazer lances.
-- **Configurações** (no menu ou na pausa, salvas em `user://settings.cfg`): culpadas dão xeque, efeitos (volume), música (volume), tela cheia, efeito VHS (liga/desliga e intensidade de 25% a 200%) e tremor de tela.
+- **Configurações** (no menu ou na pausa, salvas em `user://settings.cfg`): efeitos (volume), música (volume), tela cheia, efeito VHS (liga/desliga e intensidade de 25% a 200%) e tremor de tela.
 - Atalhos: **M** som · **F11** tela cheia.
 
 ## Legenda visual
-- **Ficha vermelha** embaixo da peça + **lágrima** = peça culpada (não captura).
+- **Nuvem escura com garoa** em cima da peça + **ficha cor de vinho** embaixo + peça acinzentada = peça culpada (não captura, mas dá xeque).
 - **Moldura dourada pulsando** + brilhos = peça sendo absolvida.
-- Gotas azuis pingando = lágrimas das culpadas.
 
 ## Regras implementadas
 - Peça que captura recebe a **ficha de culpa** (disco vermelho embaixo dela). **Exceção: o rei nunca fica culpado**, não importa quantas peças capture.
@@ -70,16 +70,16 @@ A avaliação entende as regras do Remorse: peça culpada vale 70% (90% se já e
 ## Decisões de interpretação (fáceis de mudar)
 | Ponto ambíguo | Escolha atual | Onde mudar |
 |---|---|---|
-| Culpada dá xeque? | **Não** por padrão (não ameaça ninguém). Opção em Configurações: "Peças culpadas dão xeque". | `guilty_give_check` em `scripts/remorse_game.gd` |
+| Culpada dá xeque? | **Sim, sempre** (regra fixa). Culpada não captura peças, mas ameaça o rei: dá xeque e xeque-mate. | `_can_threaten` em `scripts/remorse_game.gd` |
 | Quando a absolvição conclui | Fim do próximo lance do dono | `_resolve_pending()` |
 | Peça culpada andando para o lado de um bispo parado | Não absolve: o bispo precisa se mover até ela | `make_move()` |
 
-Atenção: com "culpadas não dão xeque", **um lance de captura nunca dá xeque com a peça que capturou** (ela fica culpada na hora). Por exemplo, Dxf7 no mate do pastor não é mate. Os mates precisam vir de lances sem captura ou de xeque descoberto. Vale testar as duas opções.
+Como culpadas dão xeque, a peça que captura (e fica culpada) ainda pode dar xeque e mate. Ex.: Dxf7 no mate do pastor é mate.
 
 ## Arte
 - Resolução de desenho 640×360, escalada para preencher a janela (stretch `canvas_items`, janela padrão 1280×720), filtro *nearest*. O filtro CRT roda na resolução da janela.
 - Peças 32×32 simples, com contorno grosso de 2px e sombreamento chapado em 3 tons (luz à esquerda, sombra à direita), em `assets/sprites/pieces.png` (linha 1 brancas, linha 2 pretas; ordem: peão, cavalo, bispo, torre, dama, rei).
-- Os sprites são gerados por `tools/gen_art.py` (Pillow). Dá pra editar os PNGs direto no Aseprite, mas aí não rode o script de novo.
+- Os sprites são gerados por `tools/gen_art.py` (peças, tabuleiro, ícones e culpa) e `tools/gen_map_art.py` (prédios, decoração, ícones e relíquias do mapa, em `assets/sprites/map.png`, recortados por `scripts/map_art.gd`), ambos com Pillow e o mesmo contorno de 2px das peças. Dá pra editar os PNGs direto no Aseprite, mas aí não rode o script de novo.
 - Estilo: placas creme com contorno escuro grosso, cantos em degrau e sombra dura (`scripts/pixel_box.gd`, um `StyleBox` desenhado em código); botões são "teclas" que afundam ao clicar.
 - Tabuleiro como objeto físico: moldura com chanfro, rebites e face frontal (`tools/gen_art.py`).
 - Filtro CRT (`shaders/crt.gdshader`): linhas de varredura, curvatura, aberração cromática e vinheta, desligável em Configurações. Transição entre telas em losangos (`shaders/wipe.gdshader`). Os dois ficam no autoload `scripts/fx.gd`.

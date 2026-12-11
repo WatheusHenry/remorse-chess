@@ -227,9 +227,84 @@ def board():
     img.save(os.path.join(ROOT, "board.png"))
 
 
+def finish(src):
+    """Mesmo acabamento das peças para um desenho pequeno: luz em cima/à esquerda,
+    sombra embaixo/à direita e contorno de 2px arredondado (desenho já com margem)."""
+    w, h = src.size
+    out = src.copy()
+    o = out.load()
+    s = src.load()
+    filled = lambda x, y: 0 <= x < w and 0 <= y < h and s[x, y][3] > 0
+    ink = rgba(PALETTES["white"][0])
+    for y in range(h):
+        for x in range(w):
+            if not filled(x, y) or s[x, y] == ink:
+                continue
+            r, g, b, a = s[x, y]
+            k = 1.0
+            if not filled(x, y + 1):
+                k = 0.72
+            elif not filled(x + 1, y):
+                k = 0.85
+            elif not filled(x, y - 1) or not filled(x - 1, y):
+                k = 1.2
+            o[x, y] = (min(255, int(r * k)), min(255, int(g * k)), min(255, int(b * k)), a)
+    ring1 = {(x, y) for y in range(h) for x in range(w) if not filled(x, y)
+             and any(filled(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1))}
+    ring2 = {(x + dx, y + dy) for x, y in ring1 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+             if 0 <= x + dx < w and 0 <= y + dy < h and not filled(x + dx, y + dy)} - ring1
+    for x, y in ring1 | ring2:
+        o[x, y] = ink
+    return out
+
+
+def guilt_token():
+    """Ficha de culpa (30x12): disco vermelho-escuro em perspectiva, como uma mancha
+    de vinho que não sai."""
+    img = Image.new("RGBA", (30, 12), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse([2, 3, 27, 10], fill=rgba("#3e0c1c"))      # espessura do disco
+    d.ellipse([2, 2, 27, 8], fill=rgba("#7a2034"))       # face
+    d.ellipse([6, 3, 23, 7], fill=rgba("#5c1528"))       # aro interno
+    d.ellipse([9, 4, 20, 6], fill=rgba("#6c1b2f"))
+    d.line([(7, 3), (11, 3)], fill=rgba("#9a4256"))      # brilho fraco
+    return finish(img)
+
+
+def guilt_cloud():
+    """Nuvem carregada (26x16) que paira sobre a peça culpada: sem rosto, pesada e
+    escura; a garoa é desenhada no jogo."""
+    img = Image.new("RGBA", (26, 16), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    body, top, under = rgba("#4b4252"), rgba("#6a5f70"), rgba("#30283a")
+    d.ellipse([2, 7, 9, 13], fill=body)
+    d.ellipse([5, 3, 13, 11], fill=body)
+    d.ellipse([11, 2, 19, 10], fill=body)
+    d.ellipse([16, 6, 23, 13], fill=body)
+    d.rectangle([5, 10, 20, 13], fill=body)
+    for x0, y0, x1 in ((8, 4, 10), (14, 3, 16), (4, 8, 5), (18, 7, 19)):
+        d.line([(x0, y0), (x1, y0)], fill=top)
+    d.line([(4, 13), (21, 13)], fill=under)
+    d.line([(7, 12), (18, 12)], fill=under)
+    return finish(img)
+
+
+def guilt_drop():
+    """Pingo de garoa (3x5)."""
+    img = Image.new("RGBA", (6, 8), (0, 0, 0, 0))
+    for y, c in enumerate(["#c9d4e6", "#a9b8d0", "#8fa0bd"]):
+        img.putpixel((1, y + 1), rgba(c))
+    return img
+
+
 def icons():
-    """Folha 64x16: ficha de culpa (0,0 28x9), lágrima (30,0 7x10), X (40,0 11x11)."""
-    img = Image.new("RGBA", (64, 32), (0, 0, 0, 0))
+    """Folha 64x48: ficha de culpa antiga (0,0 28x9), lágrima (30,0 7x10), X (40,0 11x11),
+    sombra (0,16 24x7), brilho (30,16 7x7); culpa nova: ficha (0,32 30x12),
+    nuvem (32,32 26x16), pingo (58,32 6x8)."""
+    img = Image.new("RGBA", (64, 48), (0, 0, 0, 0))
+    img.paste(guilt_token(), (0, 32))
+    img.paste(guilt_cloud(), (32, 32))
+    img.paste(guilt_drop(), (58, 32))
     d = ImageDraw.Draw(img)
     d.ellipse([0, 0, 27, 8], fill=rgba("#3a0a16"))
     d.ellipse([1, 0, 26, 7], fill=rgba("#e0405a"))

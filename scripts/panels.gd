@@ -4,13 +4,8 @@ extends RefCounted
 
 
 static func open_settings(parent: Control, on_close := Callable()) -> void:
-	var vb := UI.overlay(parent, "Configurações", 290)
+	var vb := UI.overlay(parent, "Configurações", 330)
 	var layer: Control = vb.get_meta("overlay")
-
-	var check_btn := UI.button("", func(): Settings.set_value("guilty_give_check", not Settings.guilty_give_check))
-	check_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	check_btn.tooltip_text = "Ligado: culpadas ainda ameaçam o rei.\nDesligado: culpadas não ameaçam ninguém."
-	vb.add_child(check_btn)
 
 	var sound := _toggle_volume_row(vb, "sound_on", "volume")
 	var music := _toggle_volume_row(vb, "music_on", "music_volume")
@@ -18,7 +13,7 @@ static func open_settings(parent: Control, on_close := Callable()) -> void:
 	var crt := _toggle_volume_row(vb, "crt", "crt_strength", 0.25, 2.0, 0.25)
 
 	var fx_row := HBoxContainer.new()
-	fx_row.add_theme_constant_override("separation", 6)
+	fx_row.add_theme_constant_override("separation", 8)
 	vb.add_child(fx_row)
 	var full_btn := UI.button("", func(): Settings.set_value("fullscreen", not Settings.fullscreen))
 	var shake_btn := UI.button("", func(): Settings.set_value("shake", not Settings.shake))
@@ -37,7 +32,6 @@ static func open_settings(parent: Control, on_close := Callable()) -> void:
 	vb.add_child(UI.button("Voltar", close))
 
 	var refresh := func():
-		check_btn.text = _box(Settings.guilty_give_check) + " Peças culpadas dão xeque"
 		sound[0].text = _box(Settings.sound_on) + " Som  (M)"
 		sound[1].text = "%d%%" % roundi(Settings.volume * 100)
 		music[0].text = _box(Settings.music_on) + " Música"
@@ -59,7 +53,7 @@ static func _box(on: bool) -> String:
 static func _toggle_volume_row(parent: Control, toggle_key: String, volume_key: String,
 		lo := 0.0, hi := 1.0, step := 0.1) -> Array:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation", 8)
 	parent.add_child(row)
 	var toggle := UI.button("", func(): Settings.set_value(toggle_key, not Settings.get(toggle_key)))
 	toggle.alignment = HORIZONTAL_ALIGNMENT_LEFT

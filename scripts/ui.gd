@@ -34,6 +34,10 @@ const TEX_PIECES := preload("res://assets/sprites/pieces.png")
 const TEX_ICONS := preload("res://assets/sprites/icons.png")
 const R_SHADOW := Rect2(0, 16, 24, 7)
 const R_SPARKLE := Rect2(30, 16, 7, 7)
+const R_GUILT_TOKEN := Rect2(0, 32, 30, 12)
+const R_GUILT_CLOUD := Rect2(32, 32, 26, 16)
+const GUILT_RAIN := Color("#a9b8d0")
+const GUILT_TINT := Color(0.8, 0.8, 0.9)   ## peça culpada fica mais fria e apagada
 
 static var _font: FontFile
 static var _theme: Theme
@@ -55,18 +59,18 @@ static func key_box(state: String) -> PixelBox:
 	var b := PixelBox.make(fill, {"depth": 4, "depth_color": WINE if state != "disabled" else Color("#5e4550"),
 		"press": 3 if pressed else 0, "highlight": Color(1, 1, 1, 0.55 if not pressed else 0.25),
 		"shadow": 2})
-	b.content_margin_left = 8
-	b.content_margin_right = 8
-	b.content_margin_top = 2 + (3 if pressed else 0)
-	b.content_margin_bottom = 6 - (3 if pressed else 0)
+	b.content_margin_left = 14
+	b.content_margin_right = 14
+	b.content_margin_top = 4 + (3 if pressed else 0)
+	b.content_margin_bottom = 8 - (3 if pressed else 0)
 	return b
 
 
 static func panel_box() -> PixelBox:
 	var b := PixelBox.make(ROSE_D, {"rim": CREAM, "rim_width": 3, "shadow": 5, "corner": 4,
 		"depth": 6, "depth_color": WINE})
-	b.set_content_margin_all(12)
-	b.content_margin_bottom = 16
+	b.set_content_margin_all(16)
+	b.content_margin_bottom = 20
 	return b
 
 
@@ -115,7 +119,7 @@ static func button(text: String, cb: Callable, min_width := 0) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size.x = min_width
+	b.custom_minimum_size = Vector2(min_width, 28)
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.pressed.connect(func(): Sfx.play("ui"))
 	b.pressed.connect(cb)
@@ -153,7 +157,7 @@ static func plaque(text: String, size := FS_TEXT, fill := CREAM) -> PanelContain
 ## Grupo de botões de escolha única. options: textos; on_pick(i) é chamado ao escolher.
 static func choice_row(options: Array, selected: int, on_pick: Callable) -> HBoxContainer:
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 6)
+	hb.add_theme_constant_override("separation", 8)
 	var group := ButtonGroup.new()
 	for i in options.size():
 		var b := button(options[i], on_pick.bind(i))
@@ -184,7 +188,7 @@ static func overlay(parent: Control, title: String, min_width := 260) -> VBoxCon
 	pc.custom_minimum_size.x = min_width
 	center.add_child(pc)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
+	vb.add_theme_constant_override("separation", 8)
 	pc.add_child(vb)
 	if title != "":
 		var cc := CenterContainer.new()
@@ -202,11 +206,29 @@ static func overlay(parent: Control, title: String, min_width := 260) -> VBoxCon
 	return vb
 
 
-static func draw_piece(ci: CanvasItem, type: int, color: int, pos: Vector2, shadow := true) -> void:
+static func draw_piece(ci: CanvasItem, type: int, color: int, pos: Vector2, shadow := true,
+		tint := Color.WHITE) -> void:
 	var region := Rect2((type - 1) * 32, color * 32, 32, 32)
 	if shadow:
 		ci.draw_texture_rect_region(TEX_ICONS, Rect2(pos + Vector2(4, 25), R_SHADOW.size), R_SHADOW)
-	ci.draw_texture_rect_region(TEX_PIECES, Rect2(pos, Vector2(32, 32)), region)
+	ci.draw_texture_rect_region(TEX_PIECES, Rect2(pos, Vector2(32, 32)), region, tint)
+
+
+## Ficha de culpa embaixo da peça (pos = canto da peça 32x32).
+static func draw_guilt_token(ci: CanvasItem, pos: Vector2) -> void:
+	ci.draw_texture_rect_region(TEX_ICONS, Rect2(pos + Vector2(1, 25), R_GUILT_TOKEN.size), R_GUILT_TOKEN)
+
+
+## Nuvem carregada sobre a peça culpada, com garoa fina caindo na cabeça dela.
+## pos = canto da peça 32x32; t = tempo da animação; phase desencontra as nuvens.
+static func draw_guilt_cloud(ci: CanvasItem, pos: Vector2, t: float, phase := 0.0, alpha := 1.0) -> void:
+	var cp := (pos + Vector2(3, -13 + sin(t * 1.1 + phase * 7.0) * 1.0)).round()
+	for k in 4:
+		var f := fmod(t * 0.85 + phase + k * 0.29, 1.0)
+		var x := cp.x + 6 + k * 4 + (k % 2)
+		var y := cp.y + 14 + f * 15
+		ci.draw_rect(Rect2(Vector2(x, y).round(), Vector2(1, 3)), Color(GUILT_RAIN, alpha * 0.8 * (1.0 - f)))
+	ci.draw_texture_rect_region(TEX_ICONS, Rect2(cp, R_GUILT_CLOUD.size), R_GUILT_CLOUD, Color(1, 1, 1, alpha))
 
 
 static func pixel_frame(ci: CanvasItem, r: Rect2, c: Color, w := 1) -> void:

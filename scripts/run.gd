@@ -40,27 +40,14 @@ const STOPS := ["chapel", "shop", "grave", "tavern"]
 const SOBER_PRICE := 2      ## taverna: pagar café para o recruta chegar sóbrio
 const RELIC_PRICE := 8
 
-## Relíquias: bônus permanentes da campanha. [nome, descrição, ícone em pixels]
-## (# contorno, y ouro, c creme, d creme escuro, g pedra, k vinho, r rosa, b azul)
+## Relíquias: bônus permanentes da campanha. [nome, descrição] (ícones em MapArt)
 const RELICS := {
-	"rosario": ["Rosário", "A primeira peça sua capturada em cada batalha sobrevive.",
-		["...####...", "..#y..y#..", ".#y#..#y#.", ".#y#..#y#.", "..#y##y#..", "...#yy#...",
-		"..##yy##..", "..#yyyy#..", "..##yy##..", "...####..."]],
-	"agua_benta": ["Água Benta", "No começo de cada batalha, sua peça culpada mais forte é absolvida.",
-		["...####...", "...#dd#...", "...#cc#...", "..#cccc#..", ".#cccccc#.", "#cbbbbbbc#",
-		"#bbbbbbbb#", "#bbbbbbbb#", ".#bbbbbb#.", "..######.."]],
-	"moeda": ["Moeda da Sorte", "+2 de ouro a cada vitória.",
-		["..######..", ".#yyyyyy#.", "#yyykkyyy#", "#yykyyyyy#", "#yyykkyyy#", "#yyyyykyy#",
-		"#yyykkyyy#", "#yyyyyyyy#", ".#yyyyyy#.", "..######.."]],
-	"estandarte": ["Estandarte", "Um peão mercenário luta ao seu lado em cada batalha.",
-		["###.......", "#k#######.", "#k#rrrrrr#", "#k#rryyrr#", "#k#rrrrrr#", "#k#######.",
-		"#k#.......", "#k#.......", "#k#.......", "###......."]],
-	"mortalha": ["Mortalha", "Quem volta do cemitério volta sem culpa.",
-		["..######..", ".#cccccc#.", "#ckkcckkc#", "#cccccccc#", "#cccccccc#", "#cccccccc#",
-		"#cccccccc#", "#cccccccc#", "#cc#cc#cc#", "##########"]],
-	"ferradura": ["Ferradura", "Seus cavalos nunca ficam culpados.",
-		["##......##", "#g#....#g#", "#g#....#g#", "#g#....#g#", "#gg#..#gg#", ".#gg##gg#.",
-		".#gggggg#.", "..######.."]],
+	"rosario": ["Rosário", "A primeira peça sua capturada em cada batalha sobrevive."],
+	"agua_benta": ["Água Benta", "No começo de cada batalha, sua peça culpada mais forte é absolvida."],
+	"moeda": ["Moeda da Sorte", "+2 de ouro a cada vitória."],
+	"estandarte": ["Estandarte", "Um peão mercenário luta ao seu lado em cada batalha."],
+	"mortalha": ["Mortalha", "Quem volta do cemitério volta sem culpa."],
+	"ferradura": ["Ferradura", "Seus cavalos nunca ficam culpados."],
 }
 const PRICE := {P: 3, N: 6, B: 7, R: 9, Q: 15}
 const INDULGENCE := 3       ## preço para absolver uma peça no mercado
@@ -493,6 +480,8 @@ static func formation(types: Array, color: int) -> Array:
 		if t == P:
 			for f in pawn_files:
 				cands.append(RemorseGame.sq(f, rank.call(1)))
+			for f in pawn_files:
+				cands.append(RemorseGame.sq(f, rank.call(0)))
 			for f in pawn_files:
 				cands.append(RemorseGame.sq(f, rank.call(2)))
 		else:
