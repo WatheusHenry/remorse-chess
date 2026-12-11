@@ -198,6 +198,36 @@ def sfx_ui():
     save("ui", x, 0.18)
 
 
+def sfx_hover():
+    x = osc(note(88), 0.02, "square", 0.125) * env(int(SR * 0.02), 0.001, curve=3)
+    save("hover", x, 0.12)
+
+
+def sfx_pop():
+    d = 0.09
+    f = np.geomspace(note(60), note(84), int(SR * d))
+    x = osc(f, d, "square", 0.25) * env(len(f), 0.002, curve=2.5)
+    save("pop", x, 0.25)
+
+
+def sfx_whoosh():
+    d = 0.4
+    n = noise(d)
+    out = np.zeros_like(n)
+    acc = 0.0
+    k = np.concatenate([np.linspace(0.02, 0.35, len(n) // 2), np.linspace(0.35, 0.02, len(n) - len(n) // 2)])
+    for i, v in enumerate(n):
+        acc += k[i] * (v - acc)
+        out[i] = acc
+    e = np.sin(np.linspace(0, np.pi, len(n))) ** 1.5
+    save("whoosh", out * e, 0.3)
+
+
+def sfx_land():
+    """Peça tocando o tabuleiro depois do pulo (mais grave que o move)."""
+    save("land", wood_tok(120, 0.08, 0.5), 0.35)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for fn in [v for k, v in dict(globals()).items() if k.startswith("sfx_")]:

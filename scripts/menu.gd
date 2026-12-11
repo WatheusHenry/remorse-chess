@@ -1,27 +1,47 @@
 extends Control
-## Menu principal.
+## Menu principal: título ondulando, redemoinho de peças em volta e botões-tecla.
 
 const GAME_SCENE := "res://scenes/game.tscn"
+const TEX_PIECES := preload("res://assets/sprites/pieces.png")
 const TEX_ICONS := preload("res://assets/sprites/icons.png")
+const TITLE := "REMORSE"
 
 var anim_t := 0.0
+var orbit: Array = []      ## peças girando: {type, color, ang, rx, ry, speed, guilty}
+var drops: Array = []      ## lágrimas caindo do peão do menu
+var drop_timer := 0.0
+var buttons: VBoxContainer
 
 
 func _ready() -> void:
 	theme = UI.theme()
-	add_child(HalftoneBg.new())
+	var bg := HalftoneBg.new()
+	bg.swirl = 1.0
+	add_child(bg)
 	Music.play("menu")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var vb := VBoxContainer.new()
-	vb.position = Vector2(220, 150)
-	vb.size = Vector2(200, 0)
-	vb.add_theme_constant_override("separation", 8)
-	add_child(vb)
-	vb.add_child(UI.button("Jogar", _on_play, 200))
-	vb.add_child(UI.button("Como jogar", func(): Panels.open_rules(self), 200))
-	vb.add_child(UI.button("Configurações", func(): Panels.open_settings(self), 200))
-	vb.add_child(UI.button("Sair", func(): get_tree().quit(), 200))
+	for i in 16:
+		orbit.append({"type": [1, 1, 1, 2, 3, 4, 5, 6][i % 8], "color": i % 2,
+			"ang": TAU * i / 16.0 + randf_range(-0.1, 0.1), "rx": randf_range(250, 330),
+			"ry": randf_range(130, 175), "speed": randf_range(0.10, 0.16), "guilty": i % 5 == 0,
+			"spin": randf_range(-0.6, 0.6)})
+
+	buttons = VBoxContainer.new()
+	buttons.position = Vector2(230, 168)
+	buttons.size = Vector2(180, 0)
+	buttons.add_theme_constant_override("separation", 7)
+	add_child(buttons)
+	var list := [["Jogar", _on_play], ["Como jogar", func(): Panels.open_rules(self)],
+		["Configurações", func(): Panels.open_settings(self)], ["Sair", func(): get_tree().quit()]]
+	for i in list.size():
+		var b := UI.button(list[i][0], list[i][1], 180)
+		buttons.add_child(b)
+		# entrada em cascata
+		b.modulate.a = 0.0
+		var tw := b.create_tween()
+		tw.tween_interval(0.15 + i * 0.07)
+		tw.tween_property(b, "modulate:a", 1.0, 0.15)
 
 
 func _on_play() -> void:
@@ -49,7 +69,7 @@ func _on_play() -> void:
 	var back := UI.button("Voltar", func(): layer.queue_free())
 	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(back)
-	var start := UI.button("Começar", func(): get_tree().change_scene_to_file(GAME_SCENE))
+	var start := UI.button("Começar!", func(): Fx.change_scene(GAME_SCENE))
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(start)
 
@@ -62,31 +82,90 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	anim_t += delta
+	for o in orbit:
+		o.ang = fmod(o.ang + o.speed * delta, TAU)
+	drop_timer -= delta
+	if drop_timer <= 0.0:
+		drop_timer = randf_range(0.5, 1.1)
+		drops.append({"pos": Vector2(167, 224), "vel": Vector2(randf_range(-8, 8), 0), "t": 0.0})
+	for d in drops:
+		d.t += delta
+		d.vel.y += 240.0 * delta
+		d.pos += d.vel * delta
+	drops = drops.filter(func(d): return d.t < 0.6)
 	queue_redraw()
 
 
 func _draw() -> void:
 	var f := UI.font()
-	# título
-	draw_string(f, Vector2(0, 86), "REMORSE CHESS", HORIZONTAL_ALIGNMENT_CENTER, 640, UI.FS_BIG,
-		Color("#3a0a16"))
-	draw_string(f, Vector2(0, 82), "REMORSE CHESS", HORIZONTAL_ALIGNMENT_CENTER, 640, UI.FS_BIG, UI.C_ACCENT)
-	draw_string(f, Vector2(0, 112), "xadrez com peso na consciência", HORIZONTAL_ALIGNMENT_CENTER, 640,
-		UI.FS_TEXT, UI.C_DIM)
-	# peças decorativas: um peão culpado chorando e um bispo
-	var bob := 0 if fmod(anim_t, 1.2) < 0.6 else 1
-	_deco(Vector2(128, 190), RemorseGame.PAWN, RemorseGame.WHITE, true, bob)
-	_deco(Vector2(448, 190), RemorseGame.BISHOP, RemorseGame.BLACK, false, 1 - bob)
-	draw_string(f, Vector2(0, 350), "v0.4  -  Esc pausa  |  M som  |  F11 tela cheia",
-		HORIZONTAL_ALIGNMENT_CENTER, 640, UI.FS_SMALL, UI.C_DIM)
+	var center := Vector2(320, 190)
+
+	# redemoinho: as de trás (sen < 0) escuras e pequenas, as da frente claras e grandes
+	var sorted := orbit.duplicate()
+	sorted.sort_custom(func(a, b): return sin(a.ang) < sin(b.ang))
+	for o in sorted:
+		var depth := (sin(o.ang) + 1.0) / 2.0
+		var pos: Vector2 = center + Vector2(cos(o.ang) * o.rx, sin(o.ang) * o.ry)
+		var sc := 1.0 if depth < 0.55 else 2.0
+		var shade := lerpf(0.35, 1.0, depth)
+		var rot: float = sin(anim_t * 1.3 + o.ang * 3.0) * 0.25 * o.spin
+		draw_set_transform(pos.round(), rot, Vector2(sc, sc))
+		draw_texture_rect_region(TEX_PIECES, Rect2(-16, -16, 32, 32),
+			Rect2((o.type - 1) * 32, o.color * 32, 32, 32), Color(shade, shade * 0.85, shade * 0.9, 1))
+		if o.guilty:
+			draw_texture_rect_region(TEX_ICONS, Rect2(Vector2(7, -15), Vector2(7, 10)), Rect2(30, 0, 7, 10),
+				Color(1, 1, 1, shade))
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+	# título: letras ondulando com contorno grosso e sombra dura
+	var size := UI.FS_BIG + 12
+	var widths: Array = []
+	var total := 0.0
+	for ch in TITLE:
+		var w := f.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 2
+		widths.append(w)
+		total += w
+	var x := 320.0 - total / 2.0
+	for i in TITLE.length():
+		var y := 84.0 + roundf(sin(anim_t * 3.0 + i * 0.55) * 4.0)
+		var col := UI.RED.lerp(UI.ROSE_L, 0.5 + 0.5 * sin(anim_t * 2.0 + i * 0.8))
+		var pos := Vector2(roundf(x), y)
+		draw_string_outline(f, pos + Vector2(3, 5), TITLE[i], HORIZONTAL_ALIGNMENT_LEFT, -1, size, 8, UI.INK)
+		draw_string(f, pos + Vector2(3, 5), TITLE[i], HORIZONTAL_ALIGNMENT_LEFT, -1, size, UI.INK)
+		draw_string_outline(f, pos, TITLE[i], HORIZONTAL_ALIGNMENT_LEFT, -1, size, 8, UI.INK)
+		draw_string(f, pos, TITLE[i], HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+		x += widths[i]
+
+	# "CHESS" numa placa creme, balançando
+	var plate := Rect2(262, 96, 116, 34)
+	var tilt := sin(anim_t * 1.7) * 0.04
+	draw_set_transform(plate.get_center(), tilt, Vector2.ONE)
+	UI.plaque_box().draw(get_canvas_item(), Rect2(-plate.size / 2.0, plate.size))
+	draw_string(f, Vector2(-plate.size.x / 2.0, 7), "CHESS", HORIZONTAL_ALIGNMENT_CENTER, plate.size.x,
+		UI.FS_TITLE, UI.INK)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	UI.outlined(self, Vector2(0, 154), "xadrez com peso na consciência", UI.FS_TEXT, UI.CREAM, 640,
+		HORIZONTAL_ALIGNMENT_CENTER, 4)
+
+	# um peão culpado chorando e um bispo pronto para absolver
+	var bob := roundf(absf(sin(anim_t * 2.5)) * 3.0)
+	_deco(Vector2(118, 200), RemorseGame.PAWN, RemorseGame.WHITE, true, 0.0, sin(anim_t * 5.0) * 0.04)
+	_deco(Vector2(458, 200), RemorseGame.BISHOP, RemorseGame.BLACK, false, bob, 0.0)
+	for d in drops:
+		draw_rect(Rect2(d.pos.round(), Vector2(2, 3)), Color("#9ad6ff", 1.0 - d.t / 0.6))
+
+	UI.outlined(self, Vector2(0, 352), "v0.5  -  Esc pausa  |  M som  |  F11 tela cheia", UI.FS_SMALL, UI.ROSE_L,
+		640, HORIZONTAL_ALIGNMENT_CENTER, 3)
 
 
-func _deco(pos: Vector2, type: int, color: int, guilty: bool, bob: int) -> void:
-	# desenhado em 2x para destaque
-	draw_set_transform(pos, 0, Vector2(2, 2))
+func _deco(pos: Vector2, type: int, color: int, guilty: bool, bob: float, rot: float) -> void:
+	# desenhado em 2x para destaque, girando em torno da base
+	draw_texture_rect_region(TEX_ICONS, Rect2(pos + Vector2(8, 50), Vector2(48, 14)), Rect2(0, 16, 24, 7))
+	draw_set_transform(pos + Vector2(32, 64), rot, Vector2(2, 2))
 	if guilty:
-		draw_texture_rect_region(TEX_ICONS, Rect2(Vector2(2, 25), Vector2(28, 9)), Rect2(0, 0, 28, 9))
-	UI.draw_piece(self, type, color, Vector2(0, -bob))
+		draw_texture_rect_region(TEX_ICONS, Rect2(Vector2(-14, -7), Vector2(28, 9)), Rect2(0, 0, 28, 9))
+	UI.draw_piece(self, type, color, Vector2(-16, -32 - bob / 2.0), false)
 	if guilty:
-		draw_texture_rect_region(TEX_ICONS, Rect2(Vector2(23, 1 + bob), Vector2(7, 10)), Rect2(30, 0, 7, 10))
-	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+		var tb := 1 if fmod(anim_t, 1.2) < 0.6 else 0
+		draw_texture_rect_region(TEX_ICONS, Rect2(Vector2(7, -31 + tb), Vector2(7, 10)), Rect2(30, 0, 7, 10))
+	draw_set_transform_matrix(Transform2D.IDENTITY)

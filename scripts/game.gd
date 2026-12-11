@@ -1,30 +1,40 @@
 extends Control
-## Tela de jogo: tabuleiro centralizado, sem painel. Esc abre a pausa.
+## Tela de jogo: tabuleiro "físico" no centro e uma coluna de cada lado com o jogador,
+## as peças que ele capturou e quantas das suas estão com culpa. Esc abre a pausa.
 ## Resolução interna 640x360. Casas e peças de 32x32.
 
 const MENU_SCENE := "res://scenes/menu.tscn"
 const SQ := 32
-const BOARD_POS := Vector2(176, 36)           ## canto da imagem do tabuleiro (com moldura)
+const BOARD_POS := Vector2(176, 30)           ## canto da imagem do tabuleiro (288x298, com moldura)
 const ORIGIN := BOARD_POS + Vector2(16, 16)   ## canto da casa a8 (sem virar)
+const COL_LEFT := Rect2(14, 60, 148, 262)     ## coluna do lado de baixo do tabuleiro
+const COL_RIGHT := Rect2(478, 60, 148, 262)   ## coluna do lado de cima
 
 const TEX_BOARD := preload("res://assets/sprites/board.png")
 const TEX_ICONS := preload("res://assets/sprites/icons.png")
 const R_TOKEN := Rect2(0, 0, 28, 9)
 const R_TEAR := Rect2(30, 0, 7, 10)
 const R_X := Rect2(40, 0, 11, 11)
+const R_SHADOW := Rect2(0, 16, 24, 7)
+const R_SPARKLE := Rect2(30, 16, 7, 7)
 
-const C_LAST := Color(1.0, 0.9, 0.45, 0.28)
-const C_MOVE := Color(0.16, 0.05, 0.1, 0.45)
-const C_CHECK := Color(1.0, 0.15, 0.25, 0.5)
+const C_LAST := Color(1.0, 0.85, 0.35, 0.30)
+const C_MOVE := Color(0.24, 0.07, 0.14, 0.55)
+const C_TEARDROP := Color("#9ad6ff")
+
+const MOVE_TIME := 0.2        ## duração do pulo da peça
+const SQUASH_TIME := 0.16
 
 const PROMO_CHOICES := [RemorseGame.QUEEN, RemorseGame.ROOK, RemorseGame.BISHOP, RemorseGame.KNIGHT]
 const POPUP := {
-	"guilt": ["CULPA!", Color("#ff5a74")],
+	"guilt": ["CULPA!", Color("#ff6f86")],
 	"absolve_start": ["absolvendo...", Color("#ffd75e")],
 	"absolved": ["ABSOLVIDO!", Color("#ffd75e")],
-	"interrupted": ["interrompido", Color("#b69aa4")],
-	"check": ["XEQUE!", Color("#ff5a74")],
+	"interrupted": ["interrompido", Color("#d9b8c0")],
+	"check": ["XEQUE!", Color("#ff6f86")],
 }
+const START_COUNT := {RemorseGame.PAWN: 8, RemorseGame.KNIGHT: 2, RemorseGame.BISHOP: 2,
+	RemorseGame.ROOK: 2, RemorseGame.QUEEN: 1}
 
 var game := RemorseGame.new()
 var selected := -1
@@ -34,9 +44,24 @@ var blocked: Array = []
 var promo_pending := {}
 var flipped := false
 var anim_t := 0.0
-var popups: Array = []   ## { text, pos, color, t }
 var pause_layer: Control
 var end_layer: Control
+var bg: HalftoneBg
+
+# --- juice
+var move_fx := {}       ## lance em animação: {t, slides: {id: [de, para]}, ghosts, effects, effect_at, ...}
+var squash := {}        ## id -> tempo restante do "amassadinho" ao pousar
+var flying: Array = []  ## peças capturadas voando para fora: {type, color, pos, vel, rot, rv, t}
+var particles: Array = []  ## {pos, vel, t, life, color, size, kind, grav}
+var popups: Array = []  ## {text, pos, color, t}
+var shake := 0.0
+var tear_timer := 0.0
+
+var _panel_box: PixelBox
+var _plaque_box: PixelBox
+var _gold_box: PixelBox
+var _key_box: PixelBox
+var _key_hover: PixelBox
 
 # --- IA
 const AI_MIN_THINK_MS := 450      ## nem a IA fácil responde "instantâneo"
@@ -50,18 +75,31 @@ var ai_started := 0
 
 func _ready() -> void:
 	theme = UI.theme()
-	add_child(HalftoneBg.new())
+	bg = HalftoneBg.new()
+	add_child(bg)
 	Music.play("game")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	game.guilty_give_check = Settings.guilty_give_check
 	Settings.changed.connect(func(): game.guilty_give_check = Settings.guilty_give_check)
-	_setup_match()
+
+	_panel_box = PixelBox.make(UI.ROSE_D, {"rim": UI.ROSE, "rim_width": 2, "shadow": 4, "corner": 4,
+		"depth": 5, "depth_color": UI.WINE})
+	_plaque_box = UI.plaque_box()
+	_gold_box = UI.plaque_box(UI.GOLD)
+	_key_box = UI.key_box("normal")
+	_key_hover = UI.key_box("hover")
 
 	var pause_btn := UI.button("II", _open_pause)
-	pause_btn.position = Vector2(598, 10)
+	pause_btn.position = Vector2(14, 6)
+	pause_btn.custom_minimum_size = Vector2(30, 0)
 	pause_btn.tooltip_text = "Pausa (Esc)"
 	add_child(pause_btn)
+	var undo_btn := UI.button("Desfazer", _on_undo)
+	undo_btn.position = Vector2(50, 6)
+	undo_btn.tooltip_text = "Desfazer lance (Z)"
+	add_child(undo_btn)
+	_setup_match()
 
 
 func _setup_match() -> void:
@@ -78,6 +116,7 @@ func _setup_match() -> void:
 
 
 func _exit_tree() -> void:
+	Engine.time_scale = 1.0
 	if ai != null:
 		ai.abort()
 	if ai_thread != null:
@@ -105,7 +144,7 @@ func _maybe_ai() -> void:
 
 
 func _poll_ai() -> void:
-	if ai_thread == null or ai_thread.is_alive():
+	if ai_thread == null or ai_thread.is_alive() or _animating():
 		return
 	if Time.get_ticks_msec() - ai_started < AI_MIN_THINK_MS:
 		return
@@ -119,14 +158,98 @@ func _poll_ai() -> void:
 		_commit(res.move, res.promo)
 
 
+# ---------------------------------------------------------------- tempo
+
+func _animating() -> bool:
+	return not move_fx.is_empty()
+
+
 func _process(delta: float) -> void:
 	anim_t += delta
 	if pause_layer == null:
 		_poll_ai()
+
+	if not move_fx.is_empty():
+		move_fx.t += delta
+		if move_fx.t >= MOVE_TIME:
+			_land()
+	for id in squash.keys():
+		squash[id] -= delta
+		if squash[id] <= 0.0:
+			squash.erase(id)
+
+	for f in flying:
+		f.t += delta
+		f.vel.y += 620.0 * delta
+		f.pos += f.vel * delta
+		f.rot += f.rv * delta
+	flying = flying.filter(func(f): return f.t < 1.4 and f.pos.y < 420)
+
+	for p in particles:
+		p.t += delta
+		p.vel.y += p.grav * delta
+		p.vel *= 1.0 - 2.5 * delta if p.kind == "dust" else 1.0
+		p.pos += p.vel * delta
+	particles = particles.filter(func(p): return p.t < p.life)
+
 	for p in popups:
 		p.t += delta
-	popups = popups.filter(func(p): return p.t < 1.3)
+	popups = popups.filter(func(p): return p.t < 1.4)
+
+	_spawn_ambient(delta)
+
+	shake = maxf(0.0, shake - delta * 22.0)
+	if shake > 0.0 and Settings.shake:
+		position = Vector2(randf_range(-1, 1), randf_range(-1, 1)).round() * ceilf(shake)
+	else:
+		position = Vector2.ZERO
 	queue_redraw()
+
+
+## Lágrimas pingando das peças culpadas e brilhos nas que estão sendo absolvidas.
+func _spawn_ambient(delta: float) -> void:
+	tear_timer -= delta
+	if tear_timer > 0.0:
+		return
+	tear_timer = randf_range(0.35, 0.8)
+	var guilty: Array = []
+	var absolving := game.absolving_ids()
+	for s in 64:
+		var p = game.piece_at(s)
+		if p == null or (not move_fx.is_empty() and move_fx.slides.has(p.id)):
+			continue
+		if p.guilty:
+			guilty.append(s)
+		if absolving.has(p.id):
+			_spark(_sq_pos(s) + Vector2(randf_range(4, 28), randf_range(2, 24)), 1)
+	if not guilty.is_empty():
+		var s: int = guilty.pick_random()
+		particles.append({"pos": _sq_pos(s) + Vector2(26, 11), "vel": Vector2(randf_range(-6, 6), 10),
+			"t": 0.0, "life": 0.7, "color": C_TEARDROP, "size": 2, "kind": "drop", "grav": 160.0})
+
+
+func _dust(at: Vector2, n: int, colors: Array) -> void:
+	for i in n:
+		var dir := Vector2(randf_range(-1, 1), randf_range(-0.6, 0.1)).normalized()
+		particles.append({"pos": at + Vector2(randf_range(-10, 10), 0), "vel": dir * randf_range(30, 90),
+			"t": 0.0, "life": randf_range(0.25, 0.5), "color": colors.pick_random(),
+			"size": [1, 2, 2, 3].pick_random(), "kind": "dust", "grav": 60.0})
+
+
+func _spark(at: Vector2, n: int) -> void:
+	for i in n:
+		particles.append({"pos": at, "vel": Vector2(randf_range(-25, 25), randf_range(-50, -15)),
+			"t": 0.0, "life": randf_range(0.5, 0.9), "color": UI.GOLD, "size": 1, "kind": "spark",
+			"grav": 30.0})
+
+
+func _kick(amount: float) -> void:
+	shake = maxf(shake, amount)
+
+
+func _hitstop(sec: float) -> void:
+	Engine.time_scale = 0.05
+	get_tree().create_timer(sec, true, false, true).timeout.connect(func(): Engine.time_scale = 1.0)
 
 
 # ---------------------------------------------------------------- coordenadas
@@ -152,89 +275,243 @@ func _sq_from_pos(pos: Vector2) -> int:
 
 func _draw() -> void:
 	var f := UI.font()
+	_draw_column(COL_LEFT, RemorseGame.BLACK if flipped else RemorseGame.WHITE)
+	_draw_column(COL_RIGHT, RemorseGame.WHITE if flipped else RemorseGame.BLACK)
 	draw_texture(TEX_BOARD, BOARD_POS)
-	_draw_turn_indicator()
 
 	var absolving := game.absolving_ids()
-	var check_sq := game.find_king(game.turn) if game.in_check(game.turn) else -1
-	var blink := fmod(anim_t, 0.8) < 0.5
+	var in_check := game.result == "" and game.in_check(game.turn)
+	var check_sq := game.find_king(game.turn) if in_check else -1
+	var pulse := 0.5 + 0.5 * sin(anim_t * 6.0)
 
 	for s in 64:
 		var rect := Rect2(_sq_pos(s), Vector2(SQ, SQ))
 		if not game.last_move.is_empty() and (s == game.last_move.from or s == game.last_move.to):
 			draw_rect(rect, C_LAST)
 		if s == check_sq:
-			draw_rect(rect, C_CHECK)
-		if s == hovered and s != selected and _interactive() and not _ai_turn():
-			UI.pixel_frame(self, rect, Color(1, 1, 1, 0.35))
+			draw_rect(rect, Color(1.0, 0.15, 0.25, 0.35 + 0.3 * pulse))
+		if s == hovered and s != selected and _interactive() and not _ai_turn() and promo_pending.is_empty():
+			UI.pixel_frame(self, rect, Color(1, 1, 1, 0.5))
 		if s == selected:
-			UI.pixel_frame(self, rect, UI.C_GOLD)
+			draw_rect(rect, Color(UI.GOLD, 0.25))
+			UI.pixel_frame(self, rect, UI.GOLD, 2)
 
+	# coordenadas, gravadas na moldura
 	for i in 8:
 		var fi := 7 - i if flipped else i
 		var ri := i if flipped else 7 - i
 		draw_string(f, ORIGIN + Vector2(i * SQ + 14, SQ * 8 + 11), "abcdefgh"[fi],
-			HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_SMALL, UI.C_DIM)
-		draw_string(f, ORIGIN + Vector2(-10, i * SQ + 19), str(ri + 1),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_SMALL, UI.C_DIM)
+			HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_SMALL, UI.ROSE_L)
+		draw_string(f, ORIGIN + Vector2(-11, i * SQ + 19), str(ri + 1),
+			HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_SMALL, UI.ROSE_L)
 
+	# marcadores de lance (pulsando) por baixo das peças
+	for m in moves:
+		var p0 := _sq_pos(m.to)
+		if m.capture < 0:
+			var k := 6 + int(round(pulse * 2.0))
+			var o := (SQ - k) / 2
+			draw_rect(Rect2(p0 + Vector2(o, o + 2), Vector2(k, k)), C_MOVE)
+
+	# fantasmas: peças que vão ser capturadas continuam no lugar até a outra pousar
+	if not move_fx.is_empty():
+		for g in move_fx.ghosts:
+			_draw_piece_at(g.type, g.color, _sq_pos(g.sq), g.guilty)
+
+	var lifted := {}
 	for s in 64:
 		var p = game.piece_at(s)
 		if p == null:
 			continue
+		if not move_fx.is_empty() and move_fx.slides.has(p.id):
+			lifted[p.id] = p
+			continue
 		var p0 := _sq_pos(s)
-		var lift := 0
+		var lift := 0.0
 		if s == selected:
-			lift = -2 if fmod(anim_t, 0.6) < 0.3 else -1
-		if p.guilty:
-			draw_texture_rect_region(TEX_ICONS, Rect2(p0 + Vector2(2, 25), R_TOKEN.size), R_TOKEN)
-		UI.draw_piece(self, p.type, p.color, p0 + Vector2(0, lift))
-		if p.guilty:
-			var bob := 0 if fmod(anim_t + s * 0.13, 1.2) < 0.6 else 1
-			draw_texture_rect_region(TEX_ICONS, Rect2(p0 + Vector2(23, 1 + bob), R_TEAR.size), R_TEAR)
-		if absolving.has(p.id) and blink:
-			UI.pixel_frame(self, Rect2(p0 + Vector2(1, 1), Vector2(SQ - 2, SQ - 2)), UI.C_GOLD)
+			lift = -2.0 - roundf(1.5 + 1.5 * sin(anim_t * 8.0))
+		var sx := 1.0
+		var sy := 1.0
+		if squash.has(p.id):
+			var k: float = squash[p.id] / SQUASH_TIME
+			sx = 1.0 + 0.22 * k
+			sy = 1.0 - 0.2 * k
+		_draw_piece_at(p.type, p.color, p0, p.guilty, lift, sx, sy)
+		if absolving.has(p.id):
+			var c := Color(UI.GOLD, 0.45 + 0.55 * pulse)
+			UI.pixel_frame(self, Rect2(p0 + Vector2(1, 1), Vector2(SQ - 2, SQ - 2)), c)
 
 	for m in moves:
-		var p0 := _sq_pos(m.to)
 		if m.capture >= 0:
-			_corners(Rect2(p0, Vector2(SQ, SQ)), C_MOVE)
-		else:
-			draw_rect(Rect2(p0 + Vector2(12, 12), Vector2(8, 8)), C_MOVE)
+			_corners(Rect2(_sq_pos(m.to), Vector2(SQ, SQ)).grow(-1 + round(pulse)), Color(UI.RED, 0.85))
 	for t in blocked:
 		draw_texture_rect_region(TEX_ICONS, Rect2(_sq_pos(t) + Vector2(11, 11), R_X.size), R_X)
 
+	# peças pulando para a casa nova (por cima das outras)
+	if not move_fx.is_empty():
+		var k: float = clampf(move_fx.t / MOVE_TIME, 0.0, 1.0)
+		var e := k * k * (3.0 - 2.0 * k)
+		for id in move_fx.slides:
+			var sl: Array = move_fx.slides[id]
+			var p = lifted.get(id)
+			if p == null:
+				continue
+			var ground: Vector2 = sl[0].lerp(sl[1], e)
+			var hop: float = (8.0 + sl[0].distance_to(sl[1]) * 0.08) * sin(PI * k)
+			_draw_piece_at(p.type, p.color, ground.round(), p.guilty, -roundf(hop), 1.0 - 0.08 * sin(PI * k),
+				1.0 + 0.1 * sin(PI * k))
+
+	for fl in flying:
+		draw_set_transform(fl.pos, fl.rot, Vector2.ONE)
+		UI.draw_piece(self, fl.type, fl.color, Vector2(-16, -16), false)
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+
+	for p in particles:
+		var a: float = 1.0 - p.t / p.life
+		if p.kind == "spark":
+			var r: Rect2 = R_SPARKLE
+			if a < 0.4:
+				r = Rect2(R_SPARKLE.position + Vector2(2, 2), Vector2(3, 3))
+			draw_texture_rect_region(TEX_ICONS, Rect2(p.pos.round() - r.size / 2, r.size), r)
+		else:
+			var sz: float = p.size
+			draw_rect(Rect2(p.pos.round(), Vector2(sz, sz + (1 if p.kind == "drop" else 0))),
+				Color(p.color, minf(1.0, a * 1.6)))
+
 	for p in popups:
-		var rise := floorf(p.t * 18.0)
-		var alpha := 1.0 if p.t < 0.9 else (0.5 if p.t < 1.1 else 0.25)  # some em degraus
-		var pos: Vector2 = p.pos - Vector2(60, 4 + rise)
-		draw_string(f, pos + Vector2(1, 1), p.text, HORIZONTAL_ALIGNMENT_CENTER, 120, UI.FS_TEXT,
-			Color(0.08, 0.02, 0.05, alpha))
-		draw_string(f, pos, p.text, HORIZONTAL_ALIGNMENT_CENTER, 120, UI.FS_TEXT, Color(p.color, alpha))
+		_draw_popup(p)
 
 	if not promo_pending.is_empty():
 		_draw_promo_picker()
 
 
-func _draw_turn_indicator() -> void:
-	# à esquerda do tabuleiro: o rei de quem joga, numa moldurinha
-	var box := Rect2(108, 154, 48, 48)
-	draw_rect(box, Color(UI.C_PANEL, 0.9))
-	UI.pixel_frame(self, box, UI.C_BORDER, 2)
-	UI.draw_piece(self, RemorseGame.KING, game.turn, box.position + Vector2(8, 6))
-	var txt := "vez"
+func _draw_piece_at(type: int, color: int, p0: Vector2, guilty: bool, lift := 0.0, sx := 1.0, sy := 1.0) -> void:
+	# sombra no chão (encolhe quando a peça sobe)
+	var sh := clampf(1.0 + lift / 24.0, 0.5, 1.0)
+	var sw := roundf(R_SHADOW.size.x * sh)
+	draw_texture_rect_region(TEX_ICONS, Rect2(p0 + Vector2(16 - sw / 2, 25), Vector2(sw, R_SHADOW.size.y)), R_SHADOW)
+	if guilty:
+		draw_texture_rect_region(TEX_ICONS, Rect2(p0 + Vector2(2, 25), R_TOKEN.size), R_TOKEN)
+	var base := p0 + Vector2(16, 32 + lift)
+	draw_set_transform(base, 0.0, Vector2(sx, sy))
+	UI.draw_piece(self, type, color, Vector2(-16, -32), false)
+	if guilty:
+		var bob := 0 if fmod(anim_t + p0.x * 0.01, 1.2) < 0.6 else 1
+		draw_texture_rect_region(TEX_ICONS, Rect2(Vector2(7, -31 + bob), R_TEAR.size), R_TEAR)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+func _draw_popup(p: Dictionary) -> void:
+	var t: float = p.t
+	var s := 1.0
+	if t < 0.1:
+		s = lerpf(0.3, 1.3, t / 0.1)
+	elif t < 0.2:
+		s = lerpf(1.3, 1.0, (t - 0.1) / 0.1)
+	var rise := 22.0 * (1.0 - pow(1.0 - minf(t / 1.0, 1.0), 3.0))
+	var alpha := 1.0 if t < 1.0 else (0.6 if t < 1.2 else 0.3)  # some em degraus
+	var pos: Vector2 = p.pos - Vector2(0, 4 + rise)
+	pos.x = clampf(pos.x, 70, 570)
+	draw_set_transform(pos.round(), 0.0, Vector2(s, s))
+	UI.outlined(self, Vector2(-70, 0), p.text, UI.FS_TEXT, Color(p.color, alpha), 140,
+		HORIZONTAL_ALIGNMENT_CENTER, 5)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+## Coluna lateral: nome, rei (brilha na vez), capturas e contagem de culpa.
+func _draw_column(r: Rect2, color: int) -> void:
+	var ci := get_canvas_item()
+	_panel_box.draw(ci, r)
+	var my_turn := game.result == "" and game.turn == color
+	var cx := r.position.x + r.size.x / 2.0
+	var f := UI.font()
+
+	# nome na placa do topo
+	var who: String = RemorseGame.COLOR_PT[color]
 	if ai_color >= 0:
-		txt = "pensando" if game.turn == ai_color else "sua vez"
-		if txt == "pensando":
-			txt += ".".repeat(int(anim_t * 3.0) % 4)
-	if game.result == "" and game.in_check(game.turn) and game.turn != ai_color:
-		txt = "XEQUE"
-	draw_string(UI.font(), Vector2(box.position.x - 20, box.end.y + 14), txt, HORIZONTAL_ALIGNMENT_CENTER,
-		box.size.x + 40, UI.FS_SMALL * 2, UI.C_ACCENT if txt == "XEQUE" else UI.C_DIM)
-	if ai_color >= 0:
-		var lv: String = RemorseAI.LEVELS[ai_level].name
-		draw_string(UI.font(), Vector2(box.position.x - 20, box.position.y - 8), "CPU " + lv,
-			HORIZONTAL_ALIGNMENT_CENTER, box.size.x + 40, UI.FS_SMALL, UI.C_DIM)
+		who = "CPU" if color == ai_color else "Você"
+	var plate := Rect2(r.position.x + 12, r.position.y - 12, r.size.x - 24, 28)
+	(_gold_box if my_turn else _plaque_box).draw(ci, plate)
+	draw_string(f, plate.position + Vector2(0, 19), who, HORIZONTAL_ALIGNMENT_CENTER, plate.size.x,
+		UI.FS_TEXT, UI.INK)
+
+	# rei grande: pula um pouquinho e ganha um halo quando é a vez dele
+	var kpos := Vector2(cx - 32, r.position.y + 26)
+	if my_turn:
+		var glow := 0.5 + 0.5 * sin(anim_t * 4.0)
+		draw_rect(Rect2(kpos + Vector2(6, 52), Vector2(52, 6)), Color(UI.GOLD, 0.25 + 0.25 * glow))
+		kpos.y -= roundf(2.0 * absf(sin(anim_t * 3.0)))
+	draw_texture_rect_region(TEX_ICONS, Rect2(Vector2(cx - 24, r.position.y + 76), Vector2(48, 14)), R_SHADOW)
+	draw_set_transform(kpos, 0.0, Vector2(2, 2))
+	UI.draw_piece(self, RemorseGame.KING, color, Vector2.ZERO, false)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+	# status
+	var status := ""
+	var status_c := UI.CREAM
+	if game.result != "":
+		status = "fim de jogo"
+		status_c = UI.ROSE_L
+	elif my_turn:
+		status = "sua vez" if ai_color >= 0 else "joga agora"
+		if color == ai_color:
+			status = "pensando" + ".".repeat(int(anim_t * 3.0) % 4)
+		if game.in_check(color):
+			status = "XEQUE!"
+			status_c = Color("#ff6f86")
+	else:
+		status = "aguardando"
+		status_c = UI.ROSE_L
+	UI.outlined(self, Vector2(r.position.x, r.position.y + 112), status, UI.FS_TEXT, status_c, r.size.x,
+		HORIZONTAL_ALIGNMENT_CENTER, 4)
+	if color == ai_color:
+		draw_string(f, Vector2(r.position.x, r.position.y + 126), "nível " + RemorseAI.LEVELS[ai_level].name,
+			HORIZONTAL_ALIGNMENT_CENTER, r.size.x, UI.FS_SMALL, UI.ROSE_L)
+
+	# capturas (peças do adversário que sumiram)
+	var tray := Rect2(r.position.x + 8, r.position.y + 136, r.size.x - 16, 82)
+	draw_rect(tray, Color(UI.WINE, 0.85))
+	UI.pixel_frame(self, tray, UI.INK)
+	draw_string(f, tray.position + Vector2(4, 10), "capturas", HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_SMALL, UI.ROSE_L)
+	var lost := _lost(1 - color)
+	for i in lost.size():
+		var row := i / 8
+		var col := i % 8
+		UI.draw_piece(self, lost[i], 1 - color, tray.position + Vector2(4 + col * 13, 10 + row * 32), true)
+
+	# culpa
+	var guilty := 0
+	for s in 64:
+		var p = game.piece_at(s)
+		if p != null and p.color == color and p.guilty:
+			guilty += 1
+	var gy := r.position.y + 236
+	draw_texture_rect_region(TEX_ICONS, Rect2(Vector2(r.position.x + 16, gy - 9), R_TEAR.size), R_TEAR)
+	var txt := "sem culpa" if guilty == 0 else ("%d culpada" % guilty if guilty == 1 else "%d culpadas" % guilty)
+	UI.outlined(self, Vector2(r.position.x + 28, gy), txt, UI.FS_TEXT, UI.CREAM if guilty == 0 else Color("#ff9aab"),
+		-1, HORIZONTAL_ALIGNMENT_LEFT, 4)
+	if not game.has_bishop(color):
+		draw_string(f, Vector2(r.position.x + 16, gy + 16), "sem bispos: ninguém absolve",
+			HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_SMALL, UI.ROSE_L)
+
+
+## Peças que a cor perdeu, pela contagem de material (promoções saem de peões).
+func _lost(color: int) -> Array:
+	var cur := {}
+	for s in 64:
+		var p = game.piece_at(s)
+		if p != null and p.color == color:
+			cur[p.type] = cur.get(p.type, 0) + 1
+	var out: Array = []
+	var promoted := 0
+	for t in [RemorseGame.QUEEN, RemorseGame.ROOK, RemorseGame.BISHOP, RemorseGame.KNIGHT]:
+		var n: int = cur.get(t, 0)
+		promoted += maxi(0, n - START_COUNT[t])
+		for i in maxi(0, START_COUNT[t] - n):
+			out.append(t)
+	for i in maxi(0, 8 - cur.get(RemorseGame.PAWN, 0) - promoted):
+		out.append(RemorseGame.PAWN)
+	return out
 
 
 func _corners(r: Rect2, c: Color) -> void:
@@ -251,22 +528,30 @@ func _corners(r: Rect2, c: Color) -> void:
 func _promo_rects() -> Array:
 	var out: Array = []
 	var w := 48
-	var start := ORIGIN + Vector2(SQ * 4 - w * 2, SQ * 3 + 8)
+	var start := ORIGIN + Vector2(SQ * 4 - w * 2, SQ * 3 + 12)
 	for i in 4:
 		out.append(Rect2(start + Vector2(i * w, 0), Vector2(w, w)))
 	return out
 
 
 func _draw_promo_picker() -> void:
-	draw_rect(Rect2(ORIGIN, Vector2(SQ * 8, SQ * 8)), Color(0.05, 0.02, 0.04, 0.7))
-	draw_string(UI.font(), ORIGIN + Vector2(0, SQ * 3 - 4), "Promover para:", HORIZONTAL_ALIGNMENT_CENTER,
-		SQ * 8, UI.FS_TEXT, UI.C_TEXT)
+	var ci := get_canvas_item()
+	draw_rect(Rect2(ORIGIN, Vector2(SQ * 8, SQ * 8)), Color(0.05, 0.02, 0.04, 0.6))
+	var rects := _promo_rects()
+	var area: Rect2 = rects[0].merge(rects[3]).grow(10)
+	area.position.y -= 26
+	area.size.y += 26
+	_panel_box.draw(ci, area)
+	var plate := Rect2(area.position.x + 40, area.position.y - 10, area.size.x - 80, 28)
+	_plaque_box.draw(ci, plate)
+	draw_string(UI.font(), plate.position + Vector2(0, 19), "Promover", HORIZONTAL_ALIGNMENT_CENTER,
+		plate.size.x, UI.FS_TEXT, UI.INK)
 	var mouse := get_local_mouse_position()
 	for i in 4:
-		var r: Rect2 = _promo_rects()[i]
-		draw_rect(r.grow(-2), Color("#efd9b0") if not r.has_point(mouse) else Color("#fff1cf"))
-		UI.pixel_frame(self, r.grow(-2), UI.C_BORDER, 2)
-		UI.draw_piece(self, PROMO_CHOICES[i], game.turn, r.position + Vector2(8, 6))
+		var r: Rect2 = rects[i].grow(-3)
+		var hot := r.has_point(mouse)
+		(_key_hover if hot else _key_box).draw(ci, r)
+		UI.draw_piece(self, PROMO_CHOICES[i], game.turn, r.position + Vector2(5, 1 - (2 if hot else 0)), false)
 
 
 # ---------------------------------------------------------------- input
@@ -279,9 +564,16 @@ func _gui_input(event: InputEvent) -> void:
 	if not _interactive():
 		return
 	if event is InputEventMouseMotion:
-		hovered = _sq_from_pos(event.position)
+		var h := _sq_from_pos(event.position)
+		if h != hovered and h >= 0 and promo_pending.is_empty():
+			for m in moves:
+				if m.to == h:
+					Sfx.play("hover")
+		hovered = h
 		return
 	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+		return
+	if _animating():
 		return
 	var pos: Vector2 = event.position
 	if not promo_pending.is_empty():
@@ -302,13 +594,14 @@ func _gui_input(event: InputEvent) -> void:
 		if m.to == s:
 			if m.promo:
 				promo_pending = m
-				Sfx.play("select")
+				Sfx.play("pop")
 			else:
 				_commit(m)
 			return
 	if s in blocked:
 		Sfx.play("blocked")
-		_popup("não consegue...", _sq_pos(s) + Vector2(SQ / 2, 0), Color("#b69aa4"))
+		_kick(2.0)
+		_popup("não consegue...", _sq_pos(s) + Vector2(SQ / 2, 0), Color("#d9b8c0"))
 		return
 	var p = game.piece_at(s)
 	if p != null and p.color == game.turn and s != selected:
@@ -316,6 +609,7 @@ func _gui_input(event: InputEvent) -> void:
 		moves = game.legal_moves(s)
 		blocked = game.blocked_captures(s)
 		Sfx.play("select")
+		_dust(_sq_pos(s) + Vector2(16, 30), 3, [UI.CREAM, UI.CREAM_D])
 	else:
 		_deselect()
 
@@ -343,34 +637,114 @@ func _popup(text: String, pos: Vector2, color: Color) -> void:
 
 
 func _commit(m: Dictionary, promo := RemorseGame.QUEEN) -> void:
+	_finish_fx()
+	# onde cada peça estava antes do lance (por id), para animar o que mudou
+	var before := {}
+	for s in 64:
+		var p = game.piece_at(s)
+		if p != null:
+			before[p.id] = {"sq": s, "type": p.type, "color": p.color, "guilty": p.guilty}
+	var mover = game.piece_at(m.from)
 	game.make_move(m, promo)
-	Sfx.play_effects(game.effects)
 	promo_pending = {}
 	_deselect()
-	var delay := 0.0
-	for e in game.effect_at:
+
+	var slides := {}
+	var after := {}
+	for s in 64:
+		var p = game.piece_at(s)
+		if p == null:
+			continue
+		after[p.id] = true
+		if before.has(p.id) and before[p.id].sq != s:
+			slides[p.id] = [_sq_pos(before[p.id].sq), _sq_pos(s)]
+	# promoção: a peça nova nasce com outro id; anima ela vindo da casa do peão
+	if mover != null and not after.has(mover.id):
+		var np = game.piece_at(m.to)
+		if np != null:
+			slides[np.id] = [_sq_pos(m.from), _sq_pos(m.to)]
+	var ghosts: Array = []
+	for id in before:
+		if not after.has(id) and (mover == null or id != mover.id):
+			ghosts.append(before[id])
+	move_fx = {"t": 0.0, "slides": slides, "ghosts": ghosts, "to": m.to,
+		"effects": game.effects.duplicate(), "effect_at": game.effect_at.duplicate()}
+	Sfx.play("select", 0.1)
+	_maybe_ai()
+
+
+## A peça pousou: som, poeira, captura voando, tremor, popups.
+func _land() -> void:
+	var fx := move_fx
+	move_fx = {}
+	var effects: Array = fx.effects
+	for id in fx.slides:
+		squash[id] = SQUASH_TIME
+	var to_pos := _sq_pos(fx.to) + Vector2(16, 30)
+	Sfx.play_effects(effects)
+	Sfx.play("land", 0.1)
+	_dust(to_pos, 6, [UI.CREAM, UI.CREAM_D, UI.ROSE_L])
+	for g in fx.ghosts:
+		var gp := _sq_pos(g.sq) + Vector2(16, 16)
+		var dir := -1.0 if gp.x < 320 else 1.0
+		flying.append({"type": g.type, "color": g.color, "pos": gp,
+			"vel": Vector2(dir * randf_range(80, 160), randf_range(-260, -200)), "rot": 0.0,
+			"rv": dir * randf_range(8, 14), "t": 0.0})
+		_dust(gp + Vector2(0, 14), 12, [UI.CREAM, UI.RED, UI.MAGENTA, UI.GOLD])
+	if not fx.ghosts.is_empty():
+		_kick(5.0)
+		_hitstop(0.07)
+		bg.pulse(0.5)
+	if "mate" in effects:
+		_kick(8.0)
+	elif "check" in effects:
+		_kick(3.0)
+
+	var delay := 0.05
+	for e in fx.effect_at:
 		var info: Array = POPUP[e[0]]
 		var pos := _sq_pos(e[1]) + Vector2(SQ / 2, 0)
-		get_tree().create_timer(delay).timeout.connect(_popup.bind(info[0], pos, info[1]))
+		get_tree().create_timer(delay).timeout.connect(_effect_popup.bind(e[0], e[1], info, pos))
 		delay += 0.25
-	if "check" in game.effects:
+	if "check" in effects:
 		var k := game.find_king(game.turn)
 		get_tree().create_timer(delay + 0.1).timeout.connect(
 			_popup.bind(POPUP.check[0], _sq_pos(k) + Vector2(SQ / 2, 0), POPUP.check[1]))
 	if game.result != "":
-		get_tree().create_timer(1.0).timeout.connect(_open_end)
-	_maybe_ai()
+		get_tree().create_timer(1.1).timeout.connect(_open_end)
+
+
+func _effect_popup(tag: String, s: int, info: Array, pos: Vector2) -> void:
+	_popup(info[0], pos, info[1])
+	var c := _sq_pos(s) + Vector2(16, 16)
+	match tag:
+		"absolved":
+			_spark(c, 10)
+		"absolve_start":
+			_spark(c, 4)
+		"guilt":
+			for i in 3:
+				particles.append({"pos": c + Vector2(randf_range(-8, 10), -6), "vel": Vector2(randf_range(-20, 20), -30),
+					"t": 0.0, "life": 0.8, "color": C_TEARDROP, "size": 2, "kind": "drop", "grav": 200.0})
+
+
+## Termina na hora uma animação de lance em andamento (antes de outro lance/desfazer).
+func _finish_fx() -> void:
+	if not move_fx.is_empty():
+		_land()
 
 
 func _on_undo() -> void:
-	if not game.can_undo():
+	if not game.can_undo() or not _interactive():
 		return
+	_finish_fx()
 	game.undo()
 	# contra a IA, desfaz também o lance dela para voltar à sua vez
 	if ai_color >= 0 and game.turn == ai_color and game.can_undo():
 		game.undo()
 	Sfx.play_effects(game.effects)
 	promo_pending = {}
+	popups.clear()
 	_deselect()
 	if ai != null:
 		ai.abort()
@@ -380,8 +754,11 @@ func _on_undo() -> void:
 func _restart() -> void:
 	if ai != null:
 		ai.abort()
+	move_fx = {}
 	game.reset()
 	popups.clear()
+	flying.clear()
+	squash.clear()
 	promo_pending = {}
 	_deselect()
 	_setup_match()
@@ -396,14 +773,11 @@ func _open_pause() -> void:
 	var vb := UI.overlay(self, "Pausa", 220)
 	pause_layer = vb.get_meta("overlay")
 	vb.add_child(UI.button("Continuar", _close_pause))
-	var undo := UI.button("Desfazer lance  (Z)", func(): _on_undo())
-	undo.disabled = not game.can_undo()
-	vb.add_child(undo)
 	vb.add_child(UI.button("Virar tabuleiro", func(): flipped = not flipped; _close_pause()))
 	vb.add_child(UI.button("Reiniciar partida", func(): _restart(); _close_pause()))
 	vb.add_child(UI.button("Como jogar", func(): Panels.open_rules(pause_layer)))
 	vb.add_child(UI.button("Configurações", func(): Panels.open_settings(pause_layer)))
-	vb.add_child(UI.button("Menu principal", func(): get_tree().change_scene_to_file(MENU_SCENE)))
+	vb.add_child(UI.button("Menu principal", func(): Fx.change_scene(MENU_SCENE)))
 
 
 func _close_pause() -> void:
@@ -427,7 +801,7 @@ func _open_end() -> void:
 	vb.add_child(UI.label("%d lances" % ceili(game.move_log.size() / 2.0), UI.FS_TEXT, UI.C_DIM))
 	vb.add_child(UI.button("Jogar de novo", func(): _close_end(); _restart()))
 	vb.add_child(UI.button("Ver tabuleiro", _close_end))
-	vb.add_child(UI.button("Menu principal", func(): get_tree().change_scene_to_file(MENU_SCENE)))
+	vb.add_child(UI.button("Menu principal", func(): Fx.change_scene(MENU_SCENE)))
 
 
 func _close_end() -> void:

@@ -1,13 +1,28 @@
 class_name UI
 extends RefCounted
-## Tema, cores e componentes pixel art compartilhados pelas telas.
+## Tema, paleta e componentes pixel art compartilhados pelas telas.
 
-const C_TEXT := Color("#f3e2c3")
-const C_DIM := Color("#b69aa4")
-const C_ACCENT := Color("#e0405a")
-const C_GOLD := Color("#ffd75e")
-const C_PANEL := Color("#1a0d14")
-const C_BORDER := Color("#a42a7a")
+# paleta
+const INK := Color("#1a0d14")
+const PLUM := Color("#3a1a2a")
+const WINE := Color("#5e2537")
+const ROSE_D := Color("#8a3a4c")
+const ROSE := Color("#b45a6b")
+const ROSE_L := Color("#d98b95")
+const CREAM := Color("#f3e2c3")
+const CREAM_L := Color("#fff4dc")
+const CREAM_D := Color("#d9bf9a")
+const MAGENTA := Color("#c23a8f")
+const RED := Color("#e0405a")
+const GOLD := Color("#ffd75e")
+
+# nomes antigos, usados pelas telas
+const C_TEXT := CREAM
+const C_DIM := Color("#e8b9b3")
+const C_ACCENT := RED
+const C_GOLD := GOLD
+const C_PANEL := INK
+const C_BORDER := ROSE
 
 const FS_BIG := 60
 const FS_TITLE := 30
@@ -15,6 +30,9 @@ const FS_TEXT := 20
 const FS_SMALL := 10
 
 const TEX_PIECES := preload("res://assets/sprites/pieces.png")
+const TEX_ICONS := preload("res://assets/sprites/icons.png")
+const R_SHADOW := Rect2(0, 16, 24, 7)
+const R_SPARKLE := Rect2(30, 16, 7, 7)
 
 static var _font: FontFile
 static var _theme: Theme
@@ -29,55 +47,105 @@ static func font() -> FontFile:
 	return _font
 
 
+static func key_box(state: String) -> PixelBox:
+	var fill: Color = {"normal": CREAM, "hover": CREAM_L, "pressed": ROSE, "hover_pressed": ROSE_L,
+		"disabled": Color("#b8a294")}[state]
+	var pressed := state in ["pressed", "hover_pressed"]
+	var b := PixelBox.make(fill, {"depth": 4, "depth_color": WINE if state != "disabled" else Color("#5e4550"),
+		"press": 3 if pressed else 0, "highlight": Color(1, 1, 1, 0.55 if not pressed else 0.25),
+		"shadow": 2})
+	b.content_margin_left = 10
+	b.content_margin_right = 10
+	b.content_margin_top = 4 + (3 if pressed else 0)
+	b.content_margin_bottom = 8 - (3 if pressed else 0)
+	return b
+
+
+static func panel_box() -> PixelBox:
+	var b := PixelBox.make(ROSE_D, {"rim": CREAM, "rim_width": 3, "shadow": 5, "corner": 4,
+		"depth": 6, "depth_color": WINE})
+	b.set_content_margin_all(16)
+	b.content_margin_bottom = 20
+	return b
+
+
+static func plaque_box(fill := CREAM) -> PixelBox:
+	var b := PixelBox.make(fill, {"depth": 4, "depth_color": WINE, "shadow": 2,
+		"highlight": Color(1, 1, 1, 0.5)})
+	b.content_margin_left = 14
+	b.content_margin_right = 14
+	b.content_margin_top = 2
+	b.content_margin_bottom = 6
+	return b
+
+
 static func theme() -> Theme:
 	if _theme != null:
 		return _theme
 	var t := Theme.new()
 	t.default_font = font()
 	t.default_font_size = FS_TEXT
-	t.set_color("font_color", "Label", C_TEXT)
-	t.set_color("default_color", "RichTextLabel", C_TEXT)
-	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = {"normal": Color("#2a1420"), "hover": Color("#4a1d38"),
-			"pressed": Color("#6e1a52"), "hover_pressed": Color("#7d1f5e"), "disabled": Color("#1d1117"), "focus": Color(0, 0, 0, 0)}[state]
-		sb.border_color = C_DIM if state == "disabled" else (C_GOLD if state in ["hover", "pressed", "hover_pressed"] else C_BORDER)
-		if state == "focus":
-			sb.border_color = C_GOLD
-			sb.draw_center = false
-		sb.set_border_width_all(2)
-		sb.content_margin_left = 10
-		sb.content_margin_right = 10
-		sb.content_margin_top = 3
-		sb.content_margin_bottom = 3
-		sb.anti_aliasing = false
-		t.set_stylebox(state, "Button", sb)
-	t.set_color("font_color", "Button", C_TEXT)
-	t.set_color("font_hover_color", "Button", C_GOLD)
-	t.set_color("font_pressed_color", "Button", C_GOLD)
+	t.set_color("font_color", "Label", CREAM)
+	t.set_color("default_color", "RichTextLabel", CREAM)
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		t.set_stylebox(state, "Button", key_box(state))
+	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	t.set_color("font_color", "Button", INK)
+	t.set_color("font_hover_color", "Button", INK)
+	t.set_color("font_focus_color", "Button", INK)
+	t.set_color("font_pressed_color", "Button", CREAM_L)
+	t.set_color("font_hover_pressed_color", "Button", CREAM_L)
 	t.set_color("font_disabled_color", "Button", Color("#6b5560"))
 	var empty := StyleBoxEmpty.new()
 	t.set_stylebox("normal", "RichTextLabel", empty)
 	t.set_stylebox("focus", "RichTextLabel", empty)
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color(C_PANEL, 0.97)
-	panel.border_color = C_BORDER
-	panel.set_border_width_all(2)
-	panel.set_content_margin_all(14)
-	panel.anti_aliasing = false
-	t.set_stylebox("panel", "PanelContainer", panel)
+	t.set_stylebox("panel", "PanelContainer", panel_box())
+	var tip := PixelBox.make(CREAM, {"shadow": 2})
+	tip.set_content_margin_all(6)
+	t.set_stylebox("panel", "TooltipPanel", tip)
+	t.set_color("font_color", "TooltipLabel", INK)
 	_theme = t
 	return t
 
 
+## Botão tecla com "juice": cresce no hover, faz som, afunda ao clicar.
 static func button(text: String, cb: Callable, min_width := 0) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size.x = min_width
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.pressed.connect(func(): Sfx.play("ui"))
 	b.pressed.connect(cb)
+	b.resized.connect(func(): b.pivot_offset = b.size / 2.0)
+	b.mouse_entered.connect(func():
+		if b.disabled:
+			return
+		Sfx.play("hover")
+		var tw := b.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(b, "scale", Vector2(1.06, 1.06), 0.12))
+	b.mouse_exited.connect(func():
+		var tw := b.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(b, "scale", Vector2.ONE, 0.1))
 	return b
+
+
+static func label(text: String, size := FS_TEXT, color := CREAM) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	return l
+
+
+## Placa creme com texto escuro (títulos).
+static func plaque(text: String, size := FS_TITLE, fill := CREAM) -> PanelContainer:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", plaque_box(fill))
+	var l := label(text, size, INK)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pc.add_child(l)
+	return pc
 
 
 ## Grupo de botões de escolha única. options: textos; on_pick(i) é chamado ao escolher.
@@ -95,25 +163,18 @@ static func choice_row(options: Array, selected: int, on_pick: Callable) -> HBox
 	return hb
 
 
-static func label(text: String, size := FS_TEXT, color := C_TEXT) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	return l
-
-
-## Cria uma camada que escurece a tela e centraliza um painel. Retorna o VBox do painel;
-## a camada (para remover/esconder) é vbox.get_meta("overlay").
+## Escurece a tela e mostra um painel central que "salta" ao abrir. Retorna o VBox do
+## painel; a camada (para remover) é vbox.get_meta("overlay").
 static func overlay(parent: Control, title: String, min_width := 260) -> VBoxContainer:
 	var layer := Control.new()
 	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.mouse_filter = Control.MOUSE_FILTER_STOP
 	parent.add_child(layer)
 	var dim := ColorRect.new()
-	dim.color = Color(0.04, 0.01, 0.03, 0.72)
+	dim.color = Color(0.04, 0.01, 0.03, 0.0)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(dim)
+	dim.create_tween().tween_property(dim, "color:a", 0.7, 0.15)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(center)
@@ -121,12 +182,20 @@ static func overlay(parent: Control, title: String, min_width := 260) -> VBoxCon
 	pc.custom_minimum_size.x = min_width
 	center.add_child(pc)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
+	vb.add_theme_constant_override("separation", 8)
 	pc.add_child(vb)
 	if title != "":
-		var t := label(title, FS_TITLE, C_ACCENT)
-		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vb.add_child(t)
+		var cc := CenterContainer.new()
+		vb.add_child(cc)
+		cc.add_child(plaque(title))
+	# pop: começa pequeno e cresce com "overshoot"
+	pc.scale = Vector2(0.6, 0.6)
+	pc.modulate.a = 0.0
+	pc.resized.connect(func(): pc.pivot_offset = pc.size / 2.0)
+	var tw := pc.create_tween().set_parallel(true)
+	tw.tween_property(pc, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pc, "modulate:a", 1.0, 0.12)
+	Sfx.play("pop")
 	vb.set_meta("overlay", layer)
 	return vb
 
@@ -134,7 +203,7 @@ static func overlay(parent: Control, title: String, min_width := 260) -> VBoxCon
 static func draw_piece(ci: CanvasItem, type: int, color: int, pos: Vector2, shadow := true) -> void:
 	var region := Rect2((type - 1) * 32, color * 32, 32, 32)
 	if shadow:
-		ci.draw_texture_rect_region(TEX_PIECES, Rect2(pos + Vector2(2, 2), Vector2(32, 32)), region, Color(0, 0, 0, 0.35))
+		ci.draw_texture_rect_region(TEX_ICONS, Rect2(pos + Vector2(4, 25), R_SHADOW.size), R_SHADOW)
 	ci.draw_texture_rect_region(TEX_PIECES, Rect2(pos, Vector2(32, 32)), region)
 
 
@@ -143,3 +212,12 @@ static func pixel_frame(ci: CanvasItem, r: Rect2, c: Color, w := 1) -> void:
 	ci.draw_rect(Rect2(r.position + Vector2(0, r.size.y - w), Vector2(r.size.x, w)), c)
 	ci.draw_rect(Rect2(r.position + Vector2(0, w), Vector2(w, r.size.y - 2 * w)), c)
 	ci.draw_rect(Rect2(r.position + Vector2(r.size.x - w, w), Vector2(w, r.size.y - 2 * w)), c)
+
+
+## Texto com contorno escuro grosso (estilo título de jogo).
+static func outlined(ci: CanvasItem, pos: Vector2, text: String, size: int, color: Color,
+		width := -1, align := HORIZONTAL_ALIGNMENT_LEFT, outline := 4) -> void:
+	var f := font()
+	ci.draw_string_outline(f, pos + Vector2(0, 2), text, align, width, size, outline, INK)
+	ci.draw_string_outline(f, pos, text, align, width, size, outline, INK)
+	ci.draw_string(f, pos, text, align, width, size, color)

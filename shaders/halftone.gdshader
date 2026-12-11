@@ -9,6 +9,9 @@ uniform float cell = 8.0;          // tamanho da célula em pixels (resolução 
 uniform float scale = 0.006;       // tamanho das manchas
 uniform float speed = 0.06;
 uniform float max_radius = 0.62;   // raio máximo do ponto, relativo à célula
+uniform vec2 base_res = vec2(640.0, 360.0);  // pixels do jogo (independe da janela)
+uniform float swirl = 0.0;         // redemoinho em torno do centro (menu)
+uniform float tint = 0.0;          // 0..1: puxa o ruído para cima (pulso)
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -34,14 +37,17 @@ float fbm(vec2 p) {
 }
 
 void fragment() {
-	vec2 px = floor(FRAGCOORD.xy);
+	vec2 px = floor(SCREEN_UV * base_res);
 	vec2 cell_id = floor(px / cell);
 	vec2 center = (cell_id + 0.5) * cell;
 	float t = TIME * speed;
 	// duas camadas de ruído andando em direções diferentes = movimento ondulante
-	vec2 q = center * scale;
+	vec2 rel = center - base_res * 0.5;
+	float ang = swirl * (TIME * 0.15 + 220.0 / (length(rel) + 60.0));
+	float cs = cos(ang), sn = sin(ang);
+	vec2 q = (vec2(cs * rel.x - sn * rel.y, sn * rel.x + cs * rel.y) + base_res * 0.5) * scale;
 	float n = fbm(q + vec2(t, t * 0.4)) * 0.6 + fbm(q * 1.7 - vec2(t * 0.7, -t * 0.5) + 5.0) * 0.4;
-	n = smoothstep(0.30, 0.72, n);
+	n = smoothstep(0.30 - tint * 0.2, 0.72, n);
 	float r = n * max_radius * cell;
 	float d = length(px + 0.5 - center);
 	vec4 c = bg_color;

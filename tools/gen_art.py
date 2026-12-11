@@ -19,7 +19,7 @@ S = 32  # tamanho da peça / casa
 PALETTES = {
     #          contorno     preench.    luz         luz forte   sombra      sombra forte
     "white": ["#2a1420", "#f0dfc0", "#fbf2e0", "#ffffff", "#d2b394", "#a9846c"],
-    "black": ["#12060d", "#5a2239", "#8a3557", "#cf5f88", "#3f1629", "#2a0d1c"],
+    "black": ["#12060d", "#4e1a31", "#7c2d4d", "#d0628a", "#371226", "#250a18"],
 }
 
 BOARD_LIGHT = "#efd9b0"
@@ -186,28 +186,54 @@ def splatter(draw, w, h, rng, count, big=1):
             draw.rectangle([cx - 1, cy + ln, cx + wdt, cy + ln + 1], fill=color)
 
 
+def rounded(d, box, fill, k=3):
+    """Retângulo com cantos em degrau (pixel art)."""
+    x0, y0, x1, y1 = box
+    for i in range(k):
+        inset = k - i
+        d.rectangle([x0 + inset, y0 + i, x1 - inset, y1 - i], fill=fill)
+    d.rectangle([x0, y0 + k, x1, y1 - k], fill=fill)
+
+
 def board():
-    """8x8 casas de 32px + moldura de 16px = 288x288."""
-    size = 288
-    img = Image.new("RGBA", (size, size), rgba(FRAME))
+    """Tabuleiro como objeto físico: moldura 16px com bisel + face frontal de 10px.
+    Imagem 288x298: casas 8x8 de 32px começam em (16,16)."""
+    W, H, FACE = 288, 288, 10
+    img = Image.new("RGBA", (W, H + FACE), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
+    ink = rgba("#1a0d14")
+    # face frontal (espessura)
+    rounded(d, [0, 8, W - 1, H + FACE - 1], ink, 4)
+    rounded(d, [2, 10, W - 3, H + FACE - 3], rgba("#4a1b2b"), 3)
+    d.rectangle([4, H - 2, W - 5, H], fill=rgba("#5e2537"))  # luz na quina
+    # tampo
+    rounded(d, [0, 0, W - 1, H - 1], ink, 4)
+    rounded(d, [2, 2, W - 3, H - 3], rgba("#8a3a4c"), 3)          # moldura
+    d.rectangle([5, 3, W - 6, 4], fill=rgba("#b45a6b"))           # bisel claro (topo)
+    d.rectangle([3, 5, 4, H - 6], fill=rgba("#a24f60"))           # bisel claro (esq.)
+    d.rectangle([5, H - 5, W - 6, H - 4], fill=rgba("#6a2a3b"))   # bisel escuro (base)
+    d.rectangle([W - 5, 5, W - 4, H - 6], fill=rgba("#76334a"))
+    # rebites nos cantos
+    for cx, cy in [(8, 8), (W - 9, 8), (8, H - 9), (W - 9, H - 9)]:
+        d.rectangle([cx - 1, cy - 1, cx + 1, cy + 1], fill=rgba("#f0dcb8"))
+        d.point([(cx + 1, cy + 1)], fill=rgba("#c9a184"))
+    # fundo das casas
+    d.rectangle([14, 14, W - 15, H - 15], fill=ink)
     rng = random.Random(3)
-    splatter(d, size, size, rng, 110)
-    d.rectangle([13, 13, size - 14, size - 14], fill=rgba("#0b0509"))
     for r in range(8):
         for c in range(8):
             light = (r + c) % 2 == 0
             col, dith = (BOARD_LIGHT, BOARD_LIGHT_D) if light else (BOARD_DARK, BOARD_DARK_D)
             x0, y0 = 16 + c * S, 16 + r * S
             d.rectangle([x0, y0, x0 + S - 1, y0 + S - 1], fill=rgba(col))
-            for _ in range(14):  # textura
+            for _ in range(10):  # textura
                 img.putpixel((x0 + rng.randrange(S), y0 + rng.randrange(S)), rgba(dith))
     img.save(os.path.join(ROOT, "board.png"))
 
 
 def icons():
     """Folha 64x16: ficha de culpa (0,0 28x9), lágrima (30,0 7x10), X (40,0 11x11)."""
-    img = Image.new("RGBA", (64, 16), (0, 0, 0, 0))
+    img = Image.new("RGBA", (64, 32), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     d.ellipse([0, 0, 27, 8], fill=rgba("#3a0a16"))
     d.ellipse([1, 0, 26, 7], fill=rgba("#e0405a"))
@@ -225,6 +251,15 @@ def icons():
             for (ox, oy) in [(0, 0), (1, 0)]:
                 if x + ox < 11:
                     img.putpixel((40 + x + ox, y + oy), rgba("#ff3355"))
+    # sombra de peça (0,16) 24x7
+    sh = ImageDraw.Draw(img)
+    sh.ellipse([0, 16, 23, 22], fill=(26, 13, 20, 110))
+    sh.ellipse([3, 17, 20, 21], fill=(26, 13, 20, 150))
+    # brilho em cruz (30,16) 7x7
+    for (x, y, c) in [(3, 0, "#fff6d0"), (3, 1, "#ffd75e"), (3, 2, "#ffd75e"), (0, 3, "#ffd75e"), (1, 3, "#ffd75e"),
+                      (2, 3, "#fff6d0"), (3, 3, "#ffffff"), (4, 3, "#fff6d0"), (5, 3, "#ffd75e"), (6, 3, "#ffd75e"),
+                      (3, 4, "#ffd75e"), (3, 5, "#ffd75e"), (3, 6, "#fff6d0")]:
+        img.putpixel((30 + x, 16 + y), rgba(c))
     img.save(os.path.join(ROOT, "icons.png"))
 
 

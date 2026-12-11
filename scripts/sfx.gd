@@ -2,7 +2,8 @@ extends Node
 ## Autoload "Sfx": toca os efeitos sonoros de assets/sfx/. Vários players para os sons se sobreporem.
 
 const NAMES := ["move", "select", "capture", "castle", "guilt", "absolve_start", "absolved",
-	"interrupted", "check", "mate", "draw", "promote", "blocked", "undo", "ui"]
+	"interrupted", "check", "mate", "draw", "promote", "blocked", "undo", "ui",
+	"hover", "pop", "whoosh", "land"]
 const POOL := 6
 
 ## Ordem e atraso (s) de cada efeito do lance, para não tocar tudo junto.
