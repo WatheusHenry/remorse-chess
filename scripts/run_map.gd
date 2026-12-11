@@ -7,12 +7,14 @@ extends Control
 const GAME_SCENE := "res://scenes/game.tscn"
 const MENU_SCENE := "res://scenes/menu.tscn"
 const TEX_ICONS := preload("res://assets/sprites/icons.png")
-const ARMY_BOX := Rect2(10, 46, 132, 304)
+const TOP_H := 36.0                       ## faixa escura de cima (menu, ouro, título, relíquias)
+const MENU_BTN := Rect2(10, 4, 64, 30)
+const ARMY_BOX := Rect2(10, 54, 132, 296)
 const VIEW := Rect2(152, 44, 478, 312)    ## janela do mapa (o resto fica cortado)
 const ROW_H := 84.0                       ## distância vertical entre camadas
 const BASE_Y := 46.0                      ## distância do acampamento até a borda de baixo
-const GOLD_BOX := Rect2(152, 8, 76, 28)
-const TITLE_BOX := Rect2(300, 8, 180, 28)
+const GOLD_BOX := Rect2(82, 4, 60, 30)
+const TITLE_Y := 4.0
 const RELIC_SLOT := 24.0
 const GROUND := Color("#4d2b3c")        ## chão do mapa (terra rosada, como a mesa)
 const GROUND_BAND := Color("#56303f")
@@ -67,7 +69,8 @@ func _ready() -> void:
 	add_child(_tips)
 
 	var menu_btn := UI.button("Menu", func(): Run.save(); Fx.change_scene(MENU_SCENE))
-	menu_btn.position = Vector2(12, 8)
+	menu_btn.position = MENU_BTN.position
+	menu_btn.custom_minimum_size = MENU_BTN.size
 	add_child(menu_btn)
 	_build_decor()
 	# começa mostrando a próxima camada a escolher
@@ -626,7 +629,7 @@ func _unit_pos(i: int) -> Vector2:
 
 func _relic_rect(i: int) -> Rect2:
 	var n: int = Run.data.get("relics", []).size()
-	return Rect2(Vector2(630 - (n - i) * RELIC_SLOT, 10), Vector2(22, 22))
+	return Rect2(Vector2(630 - (n - i) * RELIC_SLOT, 7), Vector2(22, 22))
 
 
 ## Área do nome/poder do chefe, ao lado da fortaleza (coordenadas da janela do mapa).
@@ -944,12 +947,15 @@ func _draw() -> void:
 	draw_rect(frame, UI.INK)
 	UI.pixel_frame(self, frame, UI.WINE, 2)
 
-	# barra de cima: ouro, título e relíquias
+	# faixa de cima: menu e ouro em cima do exército, o título do ato numa faixa e as relíquias
+	draw_rect(Rect2(0, 0, 640, TOP_H), Color(UI.INK, 0.9))
+	draw_rect(Rect2(0, TOP_H, 640, 2), UI.WINE)
+	draw_rect(Rect2(0, TOP_H + 2, 640, 1), Color(UI.INK, 0.6))
 	UI.plaque_box().draw(ci, GOLD_BOX)
-	MapArt.draw_icon(self, "gold", GOLD_BOX.position + Vector2(8, 4))
-	draw_string(f, Vector2(GOLD_BOX.position.x + 30, UI.plaque_baseline(GOLD_BOX, UI.FS_TEXT)), str(d.gold),
+	MapArt.draw_icon(self, "gold", GOLD_BOX.position + Vector2(7, 5))
+	draw_string(f, Vector2(GOLD_BOX.position.x + 28, UI.plaque_baseline(GOLD_BOX, UI.FS_TEXT)), str(d.gold),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_TEXT, UI.INK)
-	UI.draw_plaque(self, TITLE_BOX, Run.ACT_TITLE, UI.FS_TEXT)
+	_draw_banner(Vector2(_title_x(), TITLE_Y), Run.ACT_TITLE)
 	var relics: Array = d.get("relics", [])
 	for i in relics.size():
 		var rr := _relic_rect(i)
@@ -980,6 +986,38 @@ func _draw() -> void:
 		var sp := _stat_rect(k).position
 		MapArt.draw_icon(self, stats[k][0], sp)
 		UI.outlined(self, sp + Vector2(18, 14), str(stats[k][1]), UI.FS_UI, UI.CREAM, -1, HORIZONTAL_ALIGNMENT_LEFT, 4)
+
+
+## Centro do título: em cima do mapa, mas sem encostar nas relíquias.
+func _title_x() -> float:
+	var w := UI.plaque_width(Run.ACT_TITLE, UI.FS_TEXT, 44) + 36
+	var right: float = 630.0 - Run.data.get("relics", []).size() * RELIC_SLOT - 8
+	return minf(VIEW.get_center().x, right - w / 2)
+
+
+## Faixa de pano com pontas recortadas atrás de uma placa (título do ato).
+func _draw_banner(top_center: Vector2, text: String) -> void:
+	var w := UI.plaque_width(text, UI.FS_TEXT, 44)
+	var r := Rect2(roundf(top_center.x - w / 2), top_center.y, w, 30)
+	for side in [-1, 1]:
+		var x0: float = r.position.x + 6 if side < 0 else r.end.x - 6
+		var xo: float = x0 + side * 24
+		var y0 := r.position.y + 8
+		var tail := PackedVector2Array([Vector2(x0, y0), Vector2(xo, y0), Vector2(xo - side * 7, y0 + 9),
+			Vector2(xo, y0 + 18), Vector2(x0, y0 + 18)])
+		for o in [Vector2(-2, 0), Vector2(2, 0), Vector2(0, -2), Vector2(0, 2)]:
+			var ring := PackedVector2Array()
+			for q in tail:
+				ring.append(q + o)
+			draw_colored_polygon(ring, UI.INK)
+		draw_colored_polygon(tail, UI.ROSE_D)
+		draw_rect(Rect2(minf(x0, xo) + 2, y0 + 14, absf(xo - x0) - 4, 2), UI.WINE)   # dobra de baixo
+		draw_rect(Rect2(minf(x0, xo) + 2, y0, absf(xo - x0) - 4, 2), UI.ROSE)        # luz de cima
+	UI.draw_plaque(self, r, text, UI.FS_TEXT)
+	for x in [r.position.x + 10, r.end.x - 14]:   # losangos nos cantos da placa
+		var c := Vector2(x + 2, r.position.y + 12)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -3), c + Vector2(3, 0), c + Vector2(0, 3),
+			c + Vector2(-3, 0)]), UI.ROSE)
 
 
 ## Dicas (ponto, soldado, relíquia ou estatística sob o mouse), por cima do mapa.

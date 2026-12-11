@@ -72,6 +72,7 @@ var boss_power := ""              ## poder do chefe nesta batalha (campanha)
 var rosary_uid := -1   ## relíquia Rosário: quem foi salvo nesta batalha
 var _clouds: Array = []   ## nuvens de culpa a desenhar por cima das peças: [canto, fase]
 var boss_moves := 0
+var portrait := [RemorseGame.KING, RemorseGame.KING]   ## peça grande de cada lado da mesa
 var unit_of := {}                 ## id da peça no tabuleiro -> soldado do exército (campanha)
 var ai_level := 1
 var ai_thread: Thread
@@ -147,6 +148,13 @@ func _setup_run_battle() -> void:
 		unit_of[p.id] = u
 	var enemy: Array = [RemorseGame.KING]
 	enemy.append_array(node.enemy)
+	# o rei inimigo só aparece no retrato contra o chefe; nas outras, quem vem na frente é
+	# um soldado qualquer da tropa
+	portrait[RemorseGame.BLACK] = RemorseGame.KING
+	if node.kind != "boss" and not node.enemy.is_empty():
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([Run.data.seed, Run.data.battle])   # o mesmo se reiniciar a batalha
+		portrait[RemorseGame.BLACK] = node.enemy[rng.randi() % node.enemy.size()]
 	for e in Run.formation(enemy, RemorseGame.BLACK):
 		game._spawn(e[0], enemy[e[1]], RemorseGame.BLACK)
 	ai_color = RemorseGame.BLACK
@@ -600,7 +608,8 @@ func _draw_popup(p: Dictionary) -> void:
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
-## Um lado da mesa: o rei (brilha e pula na vez dele; "..." quando a IA pensa) e,
+## Um lado da mesa: a peça do retrato (o rei; na campanha, o inimigo só mostra o rei contra o
+## chefe) brilha e pula na vez dele, com "..." quando a IA pensa; e,
 ## no canto oposto, as peças que ele capturou empilhadas. dir: 1 empilha para cima, -1 para baixo.
 func _draw_side(color: int, king_pos: Vector2, tray: Vector2, dir: int) -> void:
 	var my_turn := game.result == "" and game.turn == color
@@ -614,7 +623,7 @@ func _draw_side(color: int, king_pos: Vector2, tray: Vector2, dir: int) -> void:
 	draw_texture_rect_region(TEX_ICONS, Rect2(king_pos + Vector2(8, 50), Vector2(48, 14)), R_SHADOW)
 	draw_set_transform(kp, 0.0, Vector2(2, 2))
 	var shade := Color.WHITE if my_turn else Color(0.8, 0.72, 0.76)
-	draw_texture_rect_region(PIECES_TEX, Rect2(0, 0, 32, 32), Rect2((RemorseGame.KING - 1) * 32, color * 32, 32, 32), shade)
+	draw_texture_rect_region(PIECES_TEX, Rect2(0, 0, 32, 32), Rect2((portrait[color] - 1) * 32, color * 32, 32, 32), shade)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	if my_turn and color == ai_color:
 		for i in 3:
