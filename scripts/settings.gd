@@ -4,6 +4,7 @@ extends Node
 signal changed
 
 const PATH := "user://settings.cfg"
+const VERSION := 2   ## 2: VHS passou a começar em 50%
 
 var sound_on := true
 var volume := 0.8           ## efeitos
@@ -11,7 +12,7 @@ var music_on := true
 var music_volume := 0.6
 var fullscreen := false
 var crt := true            ## filtro de TV antiga (VHS/CRT)
-var crt_strength := 1.0    ## intensidade do filtro: 0.25 (sutil) a 2.0 (exagerado)
+var crt_strength := 0.5    ## intensidade do filtro: 0.25 (sutil) a 2.0 (exagerado)
 var shake := true          ## tremor de tela nas capturas
 
 # última configuração de partida
@@ -38,6 +39,9 @@ func _ready() -> void:
 		human_color = cf.get_value("match", "human_color", human_color)
 		onboarded = cf.get_value("misc", "onboarded", onboarded)
 		seen_prologue = cf.get_value("misc", "seen_prologue", seen_prologue)
+		# configurações antigas ainda no padrão de antes (100%) passam para o padrão novo
+		if cf.get_value("misc", "version", 1) < 2 and is_equal_approx(crt_strength, 1.0):
+			crt_strength = 0.5
 	_apply()
 
 
@@ -58,6 +62,7 @@ func set_value(key: String, value) -> void:
 	cf.set_value("match", "human_color", human_color)
 	cf.set_value("misc", "onboarded", onboarded)
 	cf.set_value("misc", "seen_prologue", seen_prologue)
+	cf.set_value("misc", "version", VERSION)
 	cf.save(PATH)
 	changed.emit()
 

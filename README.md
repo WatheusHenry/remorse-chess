@@ -54,7 +54,7 @@ Aurélio, rei de Alvor, nunca tinha perdido uma batalha, e de tanto vencer ficou
 - **Jogo:** o tabuleiro fica sobre uma mesa. A peça grande de cada lado (embaixo à esquerda e em cima à direita) brilha e pula na vez dele, fica vermelha no xeque e mostra "..." quando a IA está pensando. Normalmente é o rei; na campanha, o inimigo só mostra o rei contra o chefe, e nas outras batalhas aparece um soldado qualquer da tropa dele. As peças capturadas ficam empilhadas no canto oposto. Os acontecimentos aparecem como textos flutuantes sobre as peças ("CULPA!", "ABSOLVIDO!", "XEQUE!").
 - Clique na peça e depois no destino. Pontos = lances; cantos = capturas; **X vermelho** = captura bloqueada pela culpa.
 - **Esc** (ou o botão II) pausa: continuar, reiniciar, como jogar, configurações, menu. Não dá para desfazer lances.
-- **Configurações** (no menu ou na pausa, salvas em `user://settings.cfg`): efeitos (volume), música (volume), tela cheia, efeito VHS (liga/desliga e intensidade de 25% a 200%) e tremor de tela.
+- **Configurações** (no menu ou na pausa, salvas em `user://settings.cfg`): efeitos (volume), música (volume), tela cheia, efeito VHS (liga/desliga e intensidade de 25% a 200%; começa em 50%) e tremor de tela.
 - Atalhos: **M** som · **F11** tela cheia.
 
 ## Legenda visual
