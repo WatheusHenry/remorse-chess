@@ -10,6 +10,7 @@ const DECO_COUNT := 8   ## árvore, pinheiro, arbusto, pedras, capim, flores, á
 const R_FORTRESS := Rect2(0, 52, 68, 68)
 const R_CAMP := Rect2(68, 52, 36, 36)
 const R_ERMO := Rect2(0, 120, 32, 32)   ## Ermo, o Peão Bruxo (mesmo tamanho das peças)
+const MENU_ICON := {"campaign": 0, "play": 1, "help": 2, "settings": 3, "quit": 4}
 
 static var _cache := {}
 
@@ -22,6 +23,10 @@ static func building(kind: String) -> Rect2:
 
 static func icon(name: String) -> Rect2:
 	return Rect2(104 + ICON[name] * 16, 52, 16, 16)
+
+
+static func menu_icon(key: String) -> Rect2:
+	return Rect2(32 + MENU_ICON[key] * 16, 120, 16, 16)
 
 
 static func deco(i: int) -> Rect2:

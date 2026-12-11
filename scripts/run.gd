@@ -113,7 +113,7 @@ func new_run() -> void:
 		"names": NAMES.duplicate(), "fallen": [], "wins": 0, "reward": [], "battle": [],
 		"intro": true, "outcome": "", "last_report": {},
 		"gold": START_GOLD, "visit": [],
-		"relics": [], "relic_offer": [], "seen": [], "placement": {}}
+		"relics": [], "relic_offer": [], "seen": [], "placement": {}, "blocked": []}
 	data.names.shuffle()
 	_add_unit(K, Lore.KING)
 	_add_unit(B, "Abade")
@@ -238,6 +238,10 @@ func _gen_enemy(rng: RandomNumberGenerator, layer: int, kind: String) -> Array:
 # ---------------------------------------------------------------- mapa
 
 func reachable(layer: int, i: int) -> bool:
+	# recuou de uma batalha: o inimigo continua barrando o caminho até ser vencido
+	var blocked: Array = data.get("blocked", [])
+	if not blocked.is_empty():
+		return blocked == [layer, i]
 	var pos: Array = data.pos
 	if layer != pos[0] + 1:
 		return false
@@ -362,16 +366,19 @@ func end_battle(outcome: String, survivors: Array) -> void:
 		data.outcome = "loss"
 		save()
 		return
-	if node.kind == "boss" and outcome != "win":
-		data.battle = []   # recuou do chefe: ele continua esperando
+	if outcome != "win":
+		# retirada ou empate: ninguém avança e o inimigo continua no caminho
+		data.blocked = data.battle.duplicate()
+		data.battle = []
 		save()
 		return
+	data.blocked = []
 	node.done = true
 	data.pos = data.battle.duplicate()
 	data.battle = []
-	if node.kind == "boss" and outcome == "win":
+	if node.kind == "boss":
 		data.outcome = "act_won"
-	elif outcome == "win":
+	else:
 		data.wins += 1
 		var g := (8 if node.kind == "elite" else 4) + randi() % 3 + (2 if has_relic("moeda") else 0)
 		data.gold += g

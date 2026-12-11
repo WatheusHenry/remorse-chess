@@ -632,7 +632,7 @@ func _relic_rect(i: int) -> Rect2:
 ## Área do nome/poder do chefe, ao lado da fortaleza (coordenadas da janela do mapa).
 func _boss_info_rect(scr := INF) -> Rect2:
 	var c := _node_center(_rows() - 1, 0, scr)
-	return Rect2(c + Vector2(46, -62), Vector2(170, 92))
+	return Rect2(c + Vector2(46, -64), Vector2(170, 98))
 
 
 func _stat_rect(k: int) -> Rect2:
@@ -871,13 +871,14 @@ func _draw_node(v: Control, layer: int, i: int, pulse: float) -> void:
 	var c := _node_center(layer, i)
 	var r := _node_rect(layer, i)
 	var can := Run.reachable(layer, i)
+	var blocking: bool = Run.data.get("blocked", []) == [layer, i]
 	var hot := hovered == [layer, i]
 	var w := r.size.x
 	if kind in ["battle", "elite"]:
 		_shadow(v, c, w * 1.05, Color("#7a4658", 0.7))   # chão batido sob a tropa
 	_shadow(v, c, w * 0.9)
 	if can:
-		_ring(v, c, w * 0.95 + 6.0 * pulse, Color(UI.GOLD, 0.35 + 0.5 * pulse))
+		_ring(v, c, w * 0.95 + 6.0 * pulse, Color(UI.RED if blocking else UI.GOLD, 0.35 + 0.5 * pulse))
 		r.position.y -= roundf(2.0 * absf(sin(anim_t * 3.0 + i)))
 	if hot:
 		r.position.y -= 3
@@ -916,13 +917,12 @@ func _draw_boss_info(v: Control) -> void:
 	var ci := v.get_canvas_item()
 	var f := UI.font()
 	var pw: Array = Run.boss_power()
-	var np := Rect2(r.position, Vector2(r.size.x, 22))
-	UI.plaque_box(UI.RED).draw(ci, np)
-	v.draw_string(f, np.position + Vector2(0, 15), Run.BOSS_NAME, HORIZONTAL_ALIGNMENT_CENTER, np.size.x, UI.FS_UI, UI.CREAM_L)
-	var gp := Rect2(r.position + Vector2(10, 28), Vector2(r.size.x - 20, 22))
-	UI.plaque_box(UI.GOLD).draw(ci, gp)
-	v.draw_string(f, gp.position + Vector2(0, 15), pw[0], HORIZONTAL_ALIGNMENT_CENTER, gp.size.x, UI.FS_UI, UI.INK)
-	v.draw_multiline_string(f, r.position + Vector2(4, 68), pw[1], HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 8,
+	var np := Rect2(r.position, Vector2(r.size.x, 26))
+	UI.draw_plaque(v, np, Run.BOSS_NAME, UI.FS_UI, UI.RED, UI.CREAM_L)
+	var gw := maxf(r.size.x - 20, UI.plaque_width(pw[0]))
+	var gp := Rect2(r.position + Vector2(roundf((r.size.x - gw) / 2.0), 32), Vector2(gw, 26))
+	UI.draw_plaque(v, gp, pw[0], UI.FS_UI, UI.GOLD)
+	v.draw_multiline_string(f, r.position + Vector2(4, 74), pw[1], HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 8,
 		UI.FS_SMALL, -1, UI.CREAM)
 
 
@@ -946,11 +946,10 @@ func _draw() -> void:
 
 	# barra de cima: ouro, título e relíquias
 	UI.plaque_box().draw(ci, GOLD_BOX)
-	MapArt.draw_icon(self, "gold", GOLD_BOX.position + Vector2(7, 3))
-	draw_string(f, GOLD_BOX.position + Vector2(28, 19), str(d.gold), HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_TEXT, UI.INK)
-	UI.plaque_box().draw(ci, TITLE_BOX)
-	draw_string(f, TITLE_BOX.position + Vector2(0, 20), Run.ACT_TITLE, HORIZONTAL_ALIGNMENT_CENTER, TITLE_BOX.size.x,
-		UI.FS_TEXT, UI.INK)
+	MapArt.draw_icon(self, "gold", GOLD_BOX.position + Vector2(8, 4))
+	draw_string(f, Vector2(GOLD_BOX.position.x + 30, UI.plaque_baseline(GOLD_BOX, UI.FS_TEXT)), str(d.gold),
+		HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_TEXT, UI.INK)
+	UI.draw_plaque(self, TITLE_BOX, Run.ACT_TITLE, UI.FS_TEXT)
 	var relics: Array = d.get("relics", [])
 	for i in relics.size():
 		var rr := _relic_rect(i)
@@ -961,10 +960,8 @@ func _draw() -> void:
 
 	# exército (coluna da esquerda)
 	_panel.draw(ci, ARMY_BOX)
-	var ap := Rect2(ARMY_BOX.position.x + 8, ARMY_BOX.position.y - 8, ARMY_BOX.size.x - 16, 22)
-	UI.plaque_box().draw(ci, ap)
-	draw_string(f, ap.position + Vector2(0, 16), "Exército (%d)" % d.army.size(), HORIZONTAL_ALIGNMENT_CENTER,
-		ap.size.x, UI.FS_UI, UI.INK)
+	var ap := Rect2(ARMY_BOX.position.x + 8, ARMY_BOX.position.y - 10, ARMY_BOX.size.x - 16, 26)
+	UI.draw_plaque(self, ap, "Exército (%d)" % d.army.size())
 	for i in d.army.size():
 		var u: Dictionary = d.army[i]
 		var p := _unit_pos(i)
@@ -1001,6 +998,8 @@ func _draw_tips() -> void:
 			tip = TIP[node.kind]
 		if node.done:
 			tip = title + "  (já passou por aqui)"
+		elif d.get("blocked", []) == hovered:
+			tip = title + "  -  o inimigo barra o caminho"
 		var r := _node_rect(hovered[0], hovered[1])
 		r.position += VIEW.position
 		_tip(tip, Vector2(r.get_center().x, r.position.y - 30), Vector2(r.get_center().x, r.end.y + 6))
@@ -1029,12 +1028,11 @@ func _tip(text: String, at: Vector2, alt: Vector2) -> void:
 	var c := _tips
 	var ci := c.get_canvas_item()
 	var f := UI.font()
-	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_UI).x + 20
+	var w := UI.plaque_width(text, UI.FS_UI, 24)
 	var tp := Vector2(clampf(at.x - w / 2, 8, 632 - w), at.y)
 	if tp.y < 40 and alt != Vector2.ZERO:
 		tp.y = alt.y
-	UI.plaque_box().draw(ci, Rect2(tp, Vector2(w, 26)))
-	c.draw_string(f, tp + Vector2(0, 17), text, HORIZONTAL_ALIGNMENT_CENTER, w, UI.FS_UI, UI.INK)
+	UI.draw_plaque(c, Rect2(tp.round(), Vector2(w, 26)), text)
 
 
 ## Cena ilustrada das paradas: a construção em 2x num cantinho com árvores e chão.

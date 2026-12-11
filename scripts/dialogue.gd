@@ -151,10 +151,8 @@ func _draw() -> void:
 
 	# placa com o nome
 	var f := UI.font()
-	var nw := f.get_string_size(sp[0], HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_UI).x + 28
-	var np := Rect2(TEXT_POS + Vector2(-6, -30), Vector2(nw, 24))
-	UI.plaque_box(Color(sp[1])).draw(ci, np)
-	draw_string(f, np.position + Vector2(0, 16), sp[0], HORIZONTAL_ALIGNMENT_CENTER, nw, UI.FS_UI, UI.INK)
+	var np := Rect2(TEXT_POS + Vector2(-6, -32), Vector2(UI.plaque_width(sp[0]), 26))
+	UI.draw_plaque(self, np, sp[0], UI.FS_UI, Color(sp[1]))
 
 	# setinha piscando quando a fala terminou
 	if _complete() and fmod(t, 0.8) < 0.55:

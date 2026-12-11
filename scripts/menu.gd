@@ -1,49 +1,101 @@
 extends Control
-## Menu principal: título ondulando, redemoinho de peças em volta e botões-tecla.
+## Tela de início: logo à esquerda, menu com ícones e barra de seleção (mouse ou
+## setas + Enter) e, à direita, o rei sozinho na pedra enquanto o povo carrega a
+## culpa debaixo da chuva.
 
 const GAME_SCENE := "res://scenes/game.tscn"
 const RUN_SCENE := "res://scenes/run_map.tscn"
 const MENU_SCENE := "res://scenes/menu.tscn"
-const TEX_PIECES := preload("res://assets/sprites/pieces.png")
-const TEX_ICONS := preload("res://assets/sprites/icons.png")
-const TITLE := "REMORSE"
+const TEX_LOGO := preload("res://assets/sprites/logo.png")
+const VERSION := "v0.9"
+const LOGO_POS := Vector2(22, 28)
+const LOGO_O := 139.0          ## centro do "O" no logo (a nuvem chove nele)
+const ITEM_POS := Vector2(34, 112)
+const ITEM_SIZE := Vector2(206, 28)
+const ITEM_GAP := 36.0
+const SHADE := Color(0.04, 0.01, 0.03, 0.45)
 
 var anim_t := 0.0
-var orbit: Array = []      ## peças girando: {type, color, ang, rx, ry, speed, guilty}
-var drops: Array = []      ## lágrimas caindo do peão do menu
-var drop_timer := 0.0
-var buttons: VBoxContainer
+var sel := 0                 ## item em destaque (mouse ou teclado)
+var hot: Array = []          ## 0..1 por item: quanto a barra de seleção já cresceu
+var flash := 0.0             ## brilho rápido no item escolhido
+var items: Array = []        ## [ícone, texto, descrição, ação]
+var _key_sel: PixelBox
+var _key_press: PixelBox
 
 
 func _ready() -> void:
 	theme = UI.theme()
-	var bg := HalftoneBg.new()
-	bg.swirl = 1.0
-	add_child(bg)
+	add_child(HalftoneBg.new())
 	Music.play("menu")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_key_sel = UI.key_box("hover")
+	_key_press = UI.key_box("pressed")
+	var camp_desc := "Continue de onde parou: a campanha está salva." if Run.has_save() \
+		else "A história de Aurélio, o rei que não sente culpa."
+	items = [
+		["campaign", "Campanha", camp_desc, _on_campaign],
+		["play", "Partida livre", "Xadrez com culpa contra o computador ou um amigo.", _on_play],
+		["help", "Como jogar", "A culpa e a absolvição, passo a passo.", func(): Tutorial.open(self)],
+		["settings", "Configurações", "Som, música, tela cheia e efeito VHS.", func(): Panels.open_settings(self)],
+		["quit", "Sair", "O peso continua aqui quando você voltar.", func(): get_tree().quit()],
+	]
+	for i in items.size():
+		hot.append(0.0)
 
-	for i in 16:
-		orbit.append({"type": [1, 1, 1, 2, 3, 4, 5, 6][i % 8], "color": i % 2,
-			"ang": TAU * i / 16.0 + randf_range(-0.1, 0.1), "rx": randf_range(250, 330),
-			"ry": randf_range(130, 175), "speed": randf_range(0.10, 0.16), "guilty": i % 5 == 0,
-			"spin": randf_range(-0.6, 0.6)})
 
-	buttons = VBoxContainer.new()
-	buttons.position = Vector2(236, 162)
-	buttons.size = Vector2(168, 0)
-	buttons.add_theme_constant_override("separation", 7)
-	add_child(buttons)
-	var list := [["Campanha", _on_campaign], ["Partida livre", _on_play], ["Como jogar", func(): Tutorial.open(self)],
-		["Configurações", func(): Panels.open_settings(self)], ["Sair", func(): get_tree().quit()]]
-	for i in list.size():
-		var b := UI.button(list[i][0], list[i][1], 168)
-		buttons.add_child(b)
-		# entrada em cascata
-		b.modulate.a = 0.0
-		var tw := b.create_tween()
-		tw.tween_interval(0.15 + i * 0.07)
-		tw.tween_property(b, "modulate:a", 1.0, 0.15)
+func _overlay_open() -> bool:
+	return get_child_count() > 1   # só o fundo = nenhum painel aberto
+
+
+func _item_rect(i: int) -> Rect2:
+	return Rect2(ITEM_POS + Vector2(0, i * ITEM_GAP), ITEM_SIZE)
+
+
+## Entrada em cascata: 0 = fora da tela, 1 = no lugar.
+func _intro(i: int) -> float:
+	var k := clampf((anim_t - 0.15 - i * 0.07) / 0.3, 0.0, 1.0)
+	return 1.0 - pow(1.0 - k, 3.0)
+
+
+func _activate(i: int) -> void:
+	sel = i
+	flash = 1.0
+	Sfx.play("ui")
+	items[i][3].call()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if _overlay_open():
+		return
+	if event is InputEventMouseMotion:
+		for i in items.size():
+			if _item_rect(i).grow_individual(10, 2, 30, 2).has_point(event.position):
+				if sel != i:
+					sel = i
+					Sfx.play("hover")
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		for i in items.size():
+			if _item_rect(i).grow_individual(10, 2, 30, 2).has_point(event.position):
+				_activate(i)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not (event is InputEventKey and event.pressed) or _overlay_open():
+		return
+	match event.keycode:
+		KEY_UP, KEY_W:
+			sel = posmod(sel - 1, items.size())
+			Sfx.play("hover")
+		KEY_DOWN, KEY_S:
+			sel = posmod(sel + 1, items.size())
+			Sfx.play("hover")
+		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			if not event.echo:
+				_activate(sel)
+
+
 
 
 func _on_campaign() -> void:
@@ -112,96 +164,165 @@ func _on_play() -> void:
 	row.add_child(start)
 
 
-func _unhandled_key_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo \
-			and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE] and get_child_count() == 2:  # fundo + botões, sem painel aberto
-		_on_play()
 
 
 func _process(delta: float) -> void:
 	anim_t += delta
-	for o in orbit:
-		o.ang = fmod(o.ang + o.speed * delta, TAU)
-	drop_timer -= delta
-	if drop_timer <= 0.0:
-		drop_timer = randf_range(0.5, 1.1)
-		drops.append({"pos": Vector2(167, 224), "vel": Vector2(randf_range(-8, 8), 0), "t": 0.0})
-	for d in drops:
-		d.t += delta
-		d.vel.y += 240.0 * delta
-		d.pos += d.vel * delta
-	drops = drops.filter(func(d): return d.t < 0.6)
+	flash = maxf(0.0, flash - delta * 3.0)
+	for i in hot.size():
+		hot[i] = move_toward(hot[i], 1.0 if i == sel else 0.0, delta * 7.0)
 	queue_redraw()
 
 
 func _draw() -> void:
+	_draw_scene()
+	# escurece a esquerda para o menu ler bem
+	for k in 24:
+		draw_rect(Rect2(k * 12, 0, 12, 341), Color(UI.INK, 0.6 * (1.0 - k / 24.0)))
+	_draw_logo()
+	for i in items.size():
+		_draw_item(i)
+	# descrição do item em destaque
+	var a := _intro(items.size())
+	UI.outlined(self, Vector2(ITEM_POS.x + 2, ITEM_POS.y + items.size() * ITEM_GAP + 12), items[sel][2], UI.FS_UI,
+		Color(UI.C_DIM, a), 300, HORIZONTAL_ALIGNMENT_LEFT, 3)
+	# barra de baixo
+	draw_rect(Rect2(0, 341, 640, 19), Color(UI.INK, 0.85))
+	draw_rect(Rect2(0, 341, 640, 1), UI.WINE)
 	var f := UI.font()
-	var center := Vector2(320, 190)
+	draw_string(f, Vector2(10, 355), "Setas + Enter: escolher   |   M: som   |   F11: tela cheia", HORIZONTAL_ALIGNMENT_LEFT, -1,
+		UI.FS_SMALL, UI.ROSE_L)
+	draw_string(f, Vector2(0, 355), VERSION, HORIZONTAL_ALIGNMENT_RIGHT, 630, UI.FS_SMALL, UI.ROSE_L)
 
-	# redemoinho: as de trás (sen < 0) escuras e pequenas, as da frente claras e grandes
-	var sorted := orbit.duplicate()
-	sorted.sort_custom(func(a, b): return sin(a.ang) < sin(b.ang))
-	for o in sorted:
-		var depth := (sin(o.ang) + 1.0) / 2.0
-		var pos: Vector2 = center + Vector2(cos(o.ang) * o.rx, sin(o.ang) * o.ry)
-		var sc := 1.0 if depth < 0.55 else 2.0
-		var shade := lerpf(0.35, 1.0, depth)
-		var rot: float = sin(anim_t * 1.3 + o.ang * 3.0) * 0.25 * o.spin
-		draw_set_transform(pos.round(), rot, Vector2(sc, sc))
-		draw_texture_rect_region(TEX_PIECES, Rect2(-16, -16, 32, 32),
-			Rect2((o.type - 1) * 32, o.color * 32, 32, 32), Color(shade, shade * 0.85, shade * 0.9, 1))
-		if o.guilty:
-			UI.draw_guilt_cloud(self, Vector2(-16, -16), anim_t, o.ang, shade)
+
+func _draw_logo() -> void:
+	var k := clampf(anim_t / 0.5, 0.0, 1.0)
+	var drop := (1.0 - (1.0 - pow(1.0 - k, 3.0))) * -30.0
+	var pos := (LOGO_POS + Vector2(0, drop + roundf(sin(anim_t * 1.4) * 1.5))).round()
+	draw_texture(TEX_LOGO, pos + Vector2(0, 3), Color(0, 0, 0, 0.35 * k))
+	draw_texture(TEX_LOGO, pos, Color(1, 1, 1, k))
+	# a nuvem de culpa chovendo em cima do "O"
+	var cp := pos + Vector2(LOGO_O - 26, -22)
+	draw_set_transform(cp, 0.0, Vector2(2, 2))
+	UI.draw_guilt_cloud(self, Vector2(-3, 13), anim_t, 0.2, k)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
-	# título: letras ondulando com contorno grosso e sombra dura
-	var size := UI.FS_BIG
-	var widths: Array = []
-	var total := 0.0
-	for ch in TITLE:
-		var w := f.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 2
-		widths.append(w)
-		total += w
-	var x := 320.0 - total / 2.0
-	for i in TITLE.length():
-		var y := 80.0 + roundf(sin(anim_t * 3.0 + i * 0.55) * 4.0)
-		var col := UI.RED.lerp(UI.ROSE_L, 0.5 + 0.5 * sin(anim_t * 2.0 + i * 0.8))
-		var pos := Vector2(roundf(x), y)
-		draw_string_outline(f, pos + Vector2(3, 5), TITLE[i], HORIZONTAL_ALIGNMENT_LEFT, -1, size, 8, UI.INK)
-		draw_string(f, pos + Vector2(3, 5), TITLE[i], HORIZONTAL_ALIGNMENT_LEFT, -1, size, UI.INK)
-		draw_string_outline(f, pos, TITLE[i], HORIZONTAL_ALIGNMENT_LEFT, -1, size, 8, UI.INK)
-		draw_string(f, pos, TITLE[i], HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
-		x += widths[i]
 
-	# "CHESS" numa placa creme, balançando
-	var plate := Rect2(278, 92, 84, 26)
-	var tilt := sin(anim_t * 1.7) * 0.04
-	draw_set_transform(plate.get_center(), tilt, Vector2.ONE)
-	UI.plaque_box().draw(get_canvas_item(), Rect2(-plate.size / 2.0, plate.size))
-	draw_string(f, Vector2(-plate.size.x / 2.0, 5), "CHESS", HORIZONTAL_ALIGNMENT_CENTER, plate.size.x,
-		UI.FS_TEXT, UI.INK)
+func _draw_item(i: int) -> void:
+	var r := _item_rect(i)
+	var ent := _intro(i)
+	r.position.x -= (1.0 - ent) * 80.0
+	var e: float = hot[i]
+	e = e * e * (3.0 - 2.0 * e)
+	var ci := get_canvas_item()
+	var a := ent
+	# faixa escura de fundo, com uma marquinha vinho
+	draw_rect(Rect2(r.position + Vector2(0, 2), r.size - Vector2(0, 6)), Color(UI.INK, 0.55 * a))
+	draw_rect(Rect2(r.position + Vector2(0, 2), Vector2(3, r.size.y - 6)), Color(UI.ROSE_D, a))
+	var shift := roundf(8.0 * e)
+	# barra creme que cresce da esquerda no item em destaque
+	if e > 0.03:
+		var bw := maxf(16.0, roundf(r.size.x * e))
+		var box := _key_press if (i == sel and flash > 0.5) else _key_sel
+		box.draw(ci, Rect2(r.position + Vector2(shift, 0), Vector2(bw, r.size.y)))
+		# setinha dourada apontando
+		var ax := r.position.x - 12.0 + roundf(sin(anim_t * 6.0) * 2.0)
+		var ay := r.position.y + 7.0
+		for k in 5:
+			draw_rect(Rect2(ax + k, ay + k, 1, 10 - 2 * k), Color(UI.GOLD, e * a))
+		draw_rect(Rect2(ax - 1, ay - 1, 1, 12), Color(UI.INK, e * a))
+	var bob := roundf(absf(sin(anim_t * 5.0)) * 2.0 * e)
+	draw_texture_rect_region(MapArt.TEX, Rect2(r.position + Vector2(10 + shift, 4 - bob), Vector2(16, 16)),
+		MapArt.menu_icon(items[i][0]), Color(1, 1, 1, a))
+	var base := Vector2(r.position.x + 34 + shift, UI.plaque_baseline(r, UI.FS_UI))
+	if e > 0.5:
+		draw_string(UI.font(), base, items[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_UI, Color(UI.INK, a))
+	else:
+		UI.outlined(self, base, items[i][1], UI.FS_UI, Color(UI.CREAM, a), -1, HORIZONTAL_ALIGNMENT_LEFT, 3)
+
+
+# ---------------------------------------------------------------- cena da direita
+
+func _oval(c: Vector2, w: float, col: Color) -> void:
+	draw_set_transform(c, 0.0, Vector2(1.0, 0.3))
+	draw_circle(Vector2.ZERO, w / 2.0, col)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
-	UI.outlined(self, Vector2(0, 144), "xadrez com peso na consciência", UI.FS_UI, UI.CREAM, 640,
-		HORIZONTAL_ALIGNMENT_CENTER, 4)
-
-	# um peão culpado chorando e um bispo pronto para absolver
-	var bob := roundf(absf(sin(anim_t * 2.5)) * 3.0)
-	_deco(Vector2(118, 200), RemorseGame.PAWN, RemorseGame.WHITE, true, 0.0, sin(anim_t * 5.0) * 0.04)
-	_deco(Vector2(458, 200), RemorseGame.BISHOP, RemorseGame.BLACK, false, bob, 0.0)
-	for d in drops:
-		draw_rect(Rect2(d.pos.round(), Vector2(2, 3)), Color("#9ad6ff", 1.0 - d.t / 0.6))
-
-	UI.outlined(self, Vector2(0, 352), "v0.8   Esc pausa  |  M som  |  F11 tela cheia", UI.FS_SMALL, UI.ROSE_L,
-		630, HORIZONTAL_ALIGNMENT_RIGHT, 3)
 
 
-func _deco(pos: Vector2, type: int, color: int, guilty: bool, bob: float, rot: float) -> void:
-	# desenhado em 2x para destaque, girando em torno da base
-	draw_texture_rect_region(TEX_ICONS, Rect2(pos + Vector2(8, 50), Vector2(48, 14)), Rect2(0, 16, 24, 7))
-	draw_set_transform(pos + Vector2(32, 64), rot, Vector2(2, 2))
+func _piece(type: int, foot: Vector2, s: float, guilty: bool, phase := 0.0) -> void:
+	_oval(foot + Vector2(0, -1), 24 * s, SHADE)
+	draw_set_transform((foot - Vector2(16, 30) * s).round(), 0.0, Vector2(s, s))
 	if guilty:
-		UI.draw_guilt_token(self, Vector2(-16, -32))
-	UI.draw_piece(self, type, color, Vector2(-16, -32 - bob / 2.0), false, UI.GUILT_TINT if guilty else Color.WHITE)
+		UI.draw_guilt_token(self, Vector2.ZERO)
+	UI.draw_piece(self, type, RemorseGame.WHITE, Vector2.ZERO, false, UI.GUILT_TINT if guilty else Color.WHITE)
 	if guilty:
-		UI.draw_guilt_cloud(self, Vector2(-16, -32 - bob / 2.0), anim_t, pos.x * 0.01)
+		UI.draw_guilt_cloud(self, Vector2.ZERO, anim_t, phase)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+func _draw_scene() -> void:
+	# céu da noite por cima do halftone (que fica só como textura)
+	var sky := [Color("#0e070c"), Color("#160a12"), Color("#1e0d17"), Color("#27111d"), Color("#311523"),
+		Color("#3a1a2a")]
+	for k in sky.size():
+		draw_rect(Rect2(0, k * 44, 640, 44 if k < sky.size() - 1 else 140), Color(sky[k], 0.82))
+	for k in 22:   # estrelas
+		var sp := Vector2(260 + fmod(k * 71.3, 370), 8 + fmod(k * 37.7, 150))
+		draw_rect(Rect2(sp.round(), Vector2(1, 1)), Color(UI.CREAM, 0.25 + 0.35 * (0.5 + 0.5 * sin(anim_t * 1.7 + k))))
+	# lua grande atrás das nuvens
+	var moon := Vector2(512, 92)
+	for k in 3:
+		draw_circle(moon, 54 - k * 10, Color("#f3c8c8", 0.05 + k * 0.03))
+	draw_circle(moon, 30, Color("#f6d9d2"))
+	draw_circle(moon + Vector2(8, -6), 7, Color("#ecc4c0"))
+	draw_circle(moon + Vector2(-10, 9), 4, Color("#ecc4c0"))
+	for k in 3:   # nuvens pesadas passando devagar
+		var x := fmod(380.0 + k * 120.0 + anim_t * (4.0 + k), 360.0) + 300.0
+		draw_set_transform(Vector2(x, 64 + k * 22).round(), 0.0, Vector2(3, 3))
+		draw_texture_rect_region(UI.TEX_ICONS, Rect2(Vector2.ZERO, UI.R_GUILT_CLOUD.size), UI.R_GUILT_CLOUD,
+			Color(0.75, 0.7, 0.8, 0.55))
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+	# morros ao longe, com Alvor em ruínas soltando fumaça
+	draw_colored_polygon(PackedVector2Array([Vector2(250, 262), Vector2(330, 238), Vector2(420, 252),
+		Vector2(540, 226), Vector2(640, 240), Vector2(640, 360), Vector2(250, 360)]), Color("#2b1622"))
+	var castle := MapArt.R_FORTRESS
+	draw_texture_rect_region(MapArt.TEX, Rect2(Vector2(584, 196), castle.size * 0.75), castle, Color(0.32, 0.22, 0.3))
+	for k in 5:
+		var f := fmod(anim_t * 0.25 + k / 5.0, 1.0)
+		draw_circle(Vector2(612 + sin(f * 5.0 + k) * 4.0 - f * 18.0, 200 - f * 60.0).round(), 3.0 + f * 7.0,
+			Color("#24101a", 0.55 * (1.0 - f)))
+	# Ermo, pequenininho, olhando de longe
+	draw_texture_rect_region(MapArt.TEX, Rect2(Vector2(338, 214), Vector2(32, 32)), MapArt.R_ERMO, Color(0.7, 0.62, 0.78))
+	var g := 0.5 + 0.5 * sin(anim_t * 2.4)
+	draw_circle(Vector2(361, 217), 3 + g, Color("#c9b8ff", 0.25 + 0.3 * g))
+	# chão mais perto
+	draw_colored_polygon(PackedVector2Array([Vector2(280, 312), Vector2(400, 296), Vector2(560, 306),
+		Vector2(640, 298), Vector2(640, 360), Vector2(280, 360)]), Color("#1e0d16"))
+	# o morrinho onde o rei fica, acima de todo mundo
+	var hill := PackedVector2Array()
+	for k in 17:
+		var a := PI + PI * k / 16.0
+		hill.append(Vector2(470 + cos(a) * 64.0, 304 + sin(a) * 44.0).round())
+	hill.append(Vector2(534, 320))
+	hill.append(Vector2(406, 320))
+	draw_colored_polygon(hill, Color("#3a2030"))
+	var rim := PackedVector2Array()
+	for k in range(4, 13):
+		var a := PI + PI * k / 16.0
+		rim.append(Vector2(470 + cos(a) * 64.0, 304 + sin(a) * 44.0).round())
+	draw_polyline(rim, Color("#74485a"), 2.0)
+	for p in [Vector2(446, 286), Vector2(492, 292), Vector2(470, 300), Vector2(512, 304)]:   # pedrinhas
+		draw_rect(Rect2(p, Vector2(4, 2)), Color("#4e2c3c"))
+	# o rei, sem culpa nenhuma, com o luar nele
+	draw_circle(Vector2(470, 226), 30 + sin(anim_t * 1.5) * 2.0, Color(UI.GOLD, 0.08))
+	_piece(RemorseGame.KING, Vector2(470, 262), 2.0, false)
+	# o povo embaixo, cada um com a sua nuvem
+	_piece(RemorseGame.PAWN, Vector2(392, 334), 2.0, true, 0.1)
+	_piece(RemorseGame.KNIGHT, Vector2(554, 338), 2.0, true, 0.5)
+	_piece(RemorseGame.PAWN, Vector2(616, 330), 2.0, true, 0.8)
+	_piece(RemorseGame.ROOK, Vector2(320, 340), 2.0, true, 0.3)
+	# garoa fina por cima de tudo
+	for k in 60:
+		var x0 := 260.0 + fmod(k * 53.7, 380.0)
+		var f := fmod(anim_t * 0.55 + k * 0.137, 1.0)
+		draw_rect(Rect2(Vector2(x0 - f * 10.0, f * 370.0 - 8.0).round(), Vector2(1, 4)), Color(UI.GUILT_RAIN, 0.28))

@@ -84,6 +84,31 @@ static func plaque_box(fill := CREAM) -> PixelBox:
 	return b
 
 
+## Altura das maiúsculas da fonte em cada tamanho (para centralizar texto nas placas).
+const CAP := {10: 6, 15: 9, 20: 11, 30: 17}
+
+
+## Linha de base que centraliza o texto na face da placa (a espessura de baixo fica de
+## fora), deixando espaço para acentos em cima e para "ç", "g" e parênteses embaixo.
+static func plaque_baseline(r: Rect2, size := FS_UI) -> float:
+	var face := r.size.y - 4.0
+	var cap: int = CAP.get(size, roundi(size * 0.58))
+	return r.position.y + floorf((face + cap) / 2.0)
+
+
+## Placa desenhada à mão (sem nó): caixa + texto centralizado.
+static func draw_plaque(ci: CanvasItem, r: Rect2, text: String, size := FS_UI, fill := CREAM,
+		color := INK) -> void:
+	plaque_box(fill).draw(ci.get_canvas_item(), r)
+	ci.draw_string(font(), Vector2(r.position.x, plaque_baseline(r, size)), text, HORIZONTAL_ALIGNMENT_CENTER,
+		r.size.x, size, color)
+
+
+## Largura de placa que cabe o texto com folga dos dois lados.
+static func plaque_width(text: String, size := FS_UI, pad := 32.0) -> float:
+	return ceilf(font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + pad)
+
+
 static func theme() -> Theme:
 	if _theme != null:
 		return _theme

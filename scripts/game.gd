@@ -442,10 +442,8 @@ func _draw() -> void:
 	_draw_side(1 - bottom, Vector2(474, 20), Vector2(100, 20), -1)
 	if boss_power != "":
 		var pw: String = "Poder: " + Run.BOSS_POWERS[boss_power][0]
-		var w := f.get_string_size(pw, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_TEXT).x + 24
-		var pr := Rect2(roundf(320 - w / 2), 2, w, 24)
-		_gold_box.draw(get_canvas_item(), pr)
-		draw_string(f, pr.position + Vector2(0, 17), pw, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, UI.FS_TEXT, UI.INK)
+		var w := UI.plaque_width(pw, UI.FS_TEXT, 32)
+		UI.draw_plaque(self, Rect2(roundf(320 - w / 2), 1, w, 28), pw, UI.FS_TEXT, UI.GOLD)
 	draw_texture(TEX_BOARD, BOARD_POS)
 
 	var absolving := game.absolving_ids()
@@ -559,12 +557,11 @@ func _draw() -> void:
 		var hp = game.piece_at(hovered)
 		if hp != null and unit_of.has(hp.id):
 			var u: Dictionary = unit_of[hp.id]
-			var label: String = u.name if hp.type != RemorseGame.KING else "O Rei"
-			var w := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_TEXT).x + 18
-			var tp := _sq_pos(hovered) + Vector2(16 - w / 2, -24)
+			var label: String = u.name
+			var w := UI.plaque_width(label, UI.FS_UI, 24)
+			var tp := _sq_pos(hovered) + Vector2(16 - w / 2, -26)
 			tp.x = clampf(tp.x, 8, 632 - w)
-			_plaque_box.draw(get_canvas_item(), Rect2(tp.round(), Vector2(w, 24)))
-			draw_string(f, tp.round() + Vector2(0, 17), label, HORIZONTAL_ALIGNMENT_CENTER, w, UI.FS_TEXT, UI.INK)
+			UI.draw_plaque(self, Rect2(tp.round(), Vector2(w, 26)), label)
 
 	if not promo_pending.is_empty():
 		_draw_promo_picker()
@@ -682,9 +679,7 @@ func _draw_promo_picker() -> void:
 	area.size.y += 26
 	_panel_box.draw(ci, area)
 	var plate := Rect2(area.position.x + 40, area.position.y - 10, area.size.x - 80, 28)
-	_plaque_box.draw(ci, plate)
-	draw_string(UI.font(), plate.position + Vector2(0, 19), "Promover", HORIZONTAL_ALIGNMENT_CENTER,
-		plate.size.x, UI.FS_TEXT, UI.INK)
+	UI.draw_plaque(self, plate, "Promover", UI.FS_TEXT)
 	var mouse := get_local_mouse_position()
 	for i in 4:
 		var r: Rect2 = rects[i].grow(-3)
@@ -914,7 +909,7 @@ func _open_pause() -> void:
 		var retreat := UI.button("Bater em retirada", func():
 			Run.end_battle("draw", _survivors())
 			Fx.change_scene(RUN_SCENE))
-		retreat.tooltip_text = "Volta ao mapa sem recompensa. Quem caiu não volta."
+		retreat.tooltip_text = "Volta ao mapa sem recompensa. Quem caiu não volta, e o inimigo continua no caminho."
 		vb.add_child(retreat)
 	else:
 		vb.add_child(UI.button("Menu principal", func(): Fx.change_scene(MENU_SCENE)))
@@ -967,7 +962,7 @@ func _open_run_end() -> void:
 	if outcome == "loss":
 		lines = "%s caiu. A campanha termina aqui." % Lore.KING
 	elif outcome == "draw":
-		lines = "Ninguém venceu. Vocês recuam para o acampamento."
+		lines = "Ninguém venceu. Vocês recuam, mas o inimigo continua barrando o caminho."
 	var msg := UI.label(lines)
 	msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	msg.autowrap_mode = TextServer.AUTOWRAP_WORD

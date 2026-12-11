@@ -27,7 +27,7 @@ Aurélio, rei de Alvor, nunca tinha perdido uma batalha, e de tanto vencer ficou
     *Terror* (quando ele captura, suas peças vizinhas ficam culpadas), *Reforços* (um peão novo a cada 5 lances dele) e
     *Excomunhão* (seus bispos não absolvem). Poderes ficam em `Run.BOSS_POWERS`; as regras em `remorse_game.gd` (`guilt_immune`, `terror`, `no_absolve`).
   - **Formação (no mapa):** ao clicar numa batalha abre a tela de formação, com as suas 2 primeiras fileiras. Troque as peças de lugar (clique numa e depois na casa nova, ou arraste); "Padrão" volta à formação automática e "Lutar!" começa. Você monta a estratégia **antes de ver o inimigo**: ele só aparece no tabuleiro. A formação fica salva para as próximas batalhas.
-  - Depois de cada vitória você ganha **ouro** (4-6; elite 8-10) e escolhe 1 de 3 voluntários para recrutar (até 15 peças). Na pausa dá para **bater em retirada**: volta ao mapa sem recompensa.
+  - Depois de cada vitória você ganha **ouro** (4-6; elite 8-10) e escolhe 1 de 3 voluntários para recrutar (até 15 peças). Na pausa dá para **bater em retirada**: volta ao mapa sem recompensa, e quem caiu não volta. Retirada ou empate **não abrem caminho**: você fica onde estava e o inimigo continua barrando a passagem (anel vermelho no mapa) até ser vencido.
   - **Paradas no caminho** (nós sem batalha):
     - **Capela:** reza e absolve todo o exército. Sempre há uma na última camada antes do chefe.
     - **Mercado:** 3 peças à venda (peão 3, cavalo 6, bispo 7, torre 9, dama 15 de ouro) e **indulgência** (3 de ouro: absolve a peça culpada mais forte).
@@ -43,7 +43,7 @@ Aurélio, rei de Alvor, nunca tinha perdido uma batalha, e de tanto vencer ficou
   - Se o seu rei cai, a campanha acaba. A campanha é salva sozinha (`user://run.save`) e pode ser continuada pelo menu.
   - Código: `scripts/run.gd` (estado, mapa, exércitos, formação, save), `scripts/run_map.gd` (tela do mapa e da formação), modo campanha em `scripts/game.gd`.
 - **Partida livre:** a partida normal de antes.
-- **Menu principal:** Jogar, Como jogar, Configurações, Sair.
+- **Tela de início:** o título REMORSE (logo em pixel art, `tools/gen_logo.py` → `assets/sprites/logo.png`) com uma nuvem de culpa chovendo no "O"; menu com ícones (Campanha, Partida livre, Como jogar, Configurações, Sair), barra de seleção animada, descrição do item e navegação por mouse ou teclado (setas/W/S + Enter). Ao lado, a cena do jogo: o rei sem culpa no morro, ao luar, e o povo embaixo, cada um com a sua nuvem; ao fundo Alvor em ruínas e o Ermo olhando de longe.
 - **Novo jogo:** contra o computador (Fácil, Médio ou Difícil; jogar de brancas, pretas ou sorteio) ou 2 jogadores no mesmo PC. A última escolha fica salva.
 - **Primeira partida:** abre um tutorial de 5 passos com cenas animadas (mover, culpa, absolvição, bispos, xeque-mate). Ele também aparece em "Como jogar".
 - **Jogo:** o tabuleiro fica sobre uma mesa. O rei de cada lado (embaixo à esquerda e em cima à direita) brilha e pula na vez dele, fica vermelho no xeque e mostra "..." quando a IA está pensando. As peças capturadas ficam empilhadas no canto oposto. Os acontecimentos aparecem como textos flutuantes sobre as peças ("CULPA!", "ABSOLVIDO!", "XEQUE!").
@@ -87,11 +87,11 @@ Como culpadas dão xeque, a peça que captura (e fica culpada) ainda pode dar xe
 ## Arte
 - Resolução de desenho 640×360, escalada para preencher a janela (stretch `canvas_items`, janela padrão 1280×720), filtro *nearest*. O filtro CRT roda na resolução da janela.
 - Peças 32×32 simples, com contorno grosso de 2px e sombreamento chapado em 3 tons (luz à esquerda, sombra à direita), em `assets/sprites/pieces.png` (linha 1 brancas, linha 2 pretas; ordem: peão, cavalo, bispo, torre, dama, rei).
-- Os sprites são gerados por `tools/gen_art.py` (peças, tabuleiro, ícones e culpa) e `tools/gen_map_art.py` (prédios, decoração, ícones, relíquias e o Ermo, em `assets/sprites/map.png`, recortados por `scripts/map_art.gd`), ambos com Pillow e o mesmo contorno de 2px das peças. Dá pra editar os PNGs direto no Aseprite, mas aí não rode o script de novo.
-- Estilo: placas creme com contorno escuro grosso, cantos em degrau e sombra dura (`scripts/pixel_box.gd`, um `StyleBox` desenhado em código); botões são "teclas" que afundam ao clicar.
+- Os sprites são gerados por `tools/gen_art.py` (peças, tabuleiro, ícones e culpa) e `tools/gen_map_art.py` (prédios, decoração, ícones, relíquias, o Ermo e os ícones do menu, em `assets/sprites/map.png`, recortados por `scripts/map_art.gd`), ambos com Pillow e o mesmo contorno de 2px das peças. Dá pra editar os PNGs direto no Aseprite, mas aí não rode o script de novo.
+- Estilo: placas creme com contorno escuro grosso, cantos em degrau e sombra dura (`scripts/pixel_box.gd`, um `StyleBox` desenhado em código); botões são "teclas" que afundam ao clicar. Plaquinhas com texto usam `UI.draw_plaque`, que centraliza pela altura das maiúsculas da fonte para nada sair cortado.
 - Tabuleiro como objeto físico: moldura com chanfro, rebites e face frontal (`tools/gen_art.py`).
 - Filtro CRT (`shaders/crt.gdshader`): linhas de varredura, curvatura, aberração cromática e vinheta, desligável em Configurações. Transição entre telas em losangos (`shaders/wipe.gdshader`). Os dois ficam no autoload `scripts/fx.gd`.
-- "Juice": a peça pula até a casa e amassa ao pousar; a capturada sai voando girando, com poeira, tremor de tela e uma micro pausa (hitstop); popups saltam com contorno; o fundo pulsa nas capturas. No menu, o título ondula e as peças giram num redemoinho.
+- "Juice": a peça pula até a casa e amassa ao pousar; a capturada sai voando girando, com poeira, tremor de tela e uma micro pausa (hitstop); popups saltam com contorno; o fundo pulsa nas capturas. No menu, o logo cai no lugar e balança de leve, e os itens entram em cascata.
 - Fundo: halftone animado em shader (`shaders/halftone.gdshader`); cores, tamanho da célula e velocidade são `uniform`s editáveis.
 - Fonte: [Jersey 10](https://fonts.google.com/specimen/Jersey+10) (SIL Open Font License, ver `assets/fonts/OFL.txt`).
 
@@ -111,4 +111,4 @@ Como culpadas dão xeque, a peça que captura (e fica culpada) ainda pode dar xe
 - `scripts/menu.gd`, `scripts/game.gd` — telas de menu e de jogo.
 - `scripts/panels.gd` — painéis de Configurações e Como jogar; `scripts/ui.gd` — tema e componentes pixel art.
 - `scripts/settings.gd`, `scripts/sfx.gd`, `scripts/music.gd`, `scripts/fx.gd` — autoloads de configurações, efeitos, música e filtro/transições.
-- `tests/test_rules.gd`, `tests/test_ai.gd` — testes: `godot --headless --path . -s tests/test_rules.gd`
+- `tests/test_rules.gd`, `tests/test_ai.gd`, `tests/test_run.gd` (campanha: retirada, vitória, empate no chefe) — testes: `godot --headless --path . -s tests/test_rules.gd`

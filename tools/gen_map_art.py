@@ -10,6 +10,7 @@ Layout (em pixels; cada desenho ganha 2px de contorno em volta, como as peças):
   y 72  cenário 20x20 a partir de x 104: árvore, pinheiro, arbusto, pedras, capim, flores, árvore seca, toco
   y 92  relíquias 20x20 a partir de x 104: rosário, água benta, moeda, estandarte, mortalha, ferradura
   y 120 personagens 32x32: Ermo, o Peão Bruxo (x 0)
+  y 120 ícones do menu 16x16 a partir de x 32: campanha, partida, como jogar, configurações, sair
 """
 import os
 
@@ -556,6 +557,68 @@ def ermo():
     return s.outline()
 
 
+# ------------------------------------------------------------------ ícones do menu 12x12 (16 com contorno)
+
+def m_campaign():
+    """Bandeira no mastro."""
+    s = Spr(12, 12)
+    s.rect(1, 0, 2, 11, "wood")
+    s.px(1, 0, "gold")
+    s.px(2, 0, "gold")
+    s.poly([(3, 1), (11, 1), (9, 4), (11, 7), (3, 7)], "red")
+    s.rect(3, 1, 10, 2, "#f0647a")
+    s.rect(5, 3, 6, 5, "gold")
+    return s.outline()
+
+
+def m_play():
+    """Duas espadas cruzadas."""
+    s = Spr(12, 12)
+    for flip in (False, True):
+        pts = [(1, 1), (8, 8)] if not flip else [(10, 1), (3, 8)]
+        s.line(pts, "stone_l", 2)
+        gx, gy = (8, 8) if not flip else (3, 8)
+        s.rect(gx - 1, gy - 1, gx + 1, gy + 1, "gold")
+        hx, hy = (10, 10) if not flip else (1, 10)
+        s.rect(min(gx, hx), min(gy, hy) + 1, max(gx, hx), max(gy, hy), "wood")
+    return s.outline()
+
+
+def m_help():
+    """Livro fechado com fecho dourado."""
+    s = Spr(12, 12)
+    s.rect(2, 0, 11, 11, "cream")
+    s.rect(1, 0, 10, 10, "wine")
+    s.rect(1, 0, 2, 10, "rose_d")
+    s.rect(4, 3, 8, 4, "gold")
+    s.rect(10, 4, 11, 6, "gold_d")
+    return s.outline()
+
+
+def m_settings():
+    """Engrenagem de pedra."""
+    s = Spr(12, 12)
+    s.ell(1, 1, 10, 10, "stone")
+    for x0, y0, x1, y1 in ((5, 0, 6, 11), (0, 5, 11, 6)):
+        s.rect(x0, y0, x1, y1, "stone")
+    for x, y in ((1, 1), (9, 1), (1, 9), (9, 9)):
+        s.rect(x, y, x + 1, y + 1, "stone")
+    s.ell(3, 3, 8, 8, "stone_l")
+    s.ell(4, 4, 7, 7, "ink")
+    return s.outline()
+
+
+def m_quit():
+    """Porta de madeira em arco."""
+    s = Spr(12, 12)
+    s.ell(1, 0, 10, 8, "wood")
+    s.rect(1, 4, 10, 11, "wood")
+    s.rect(5, 1, 5, 11, "wood_d")
+    s.rect(3, 2, 3, 11, "wood_l")
+    s.rect(8, 6, 8, 7, "gold")
+    return s.outline()
+
+
 def main():
     sheet = Image.new("RGBA", (312, 152), (0, 0, 0, 0))
     for i, fn in enumerate([battle, elite, chapel, shop, grave, tavern]):
@@ -569,6 +632,8 @@ def main():
     for i, fn in enumerate([r_rosario, r_agua, r_moeda, r_estandarte, r_mortalha, r_ferradura]):
         sheet.paste(fn(), (104 + 20 * i, 92))
     sheet.paste(ermo(), (0, 120))
+    for i, fn in enumerate([m_campaign, m_play, m_help, m_settings, m_quit]):
+        sheet.paste(fn(), (32 + 16 * i, 120))
     sheet.save(os.path.join(ROOT, "map.png"))
     return sheet.resize((sheet.width * 4, sheet.height * 4), Image.NEAREST)
 

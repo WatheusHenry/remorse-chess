@@ -144,12 +144,9 @@ func _draw() -> void:
 	_frame.draw(ci, ART.grow(6))
 	UI.panel_box().draw(ci, TEXT_BOX)
 	# título
-	var f := UI.font()
 	var title: String = pages[page].title
-	var tw := f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_TEXT).x + 32
-	var tr := Rect2(roundf(320 - tw / 2), 3, tw, 26)
-	UI.plaque_box().draw(ci, tr)
-	draw_string(f, tr.position + Vector2(0, 19), title, HORIZONTAL_ALIGNMENT_CENTER, tw, UI.FS_TEXT, UI.INK)
+	var tw := UI.plaque_width(title, UI.FS_TEXT, 36)
+	UI.draw_plaque(self, Rect2(roundf(320 - tw / 2), 2, tw, 28), title, UI.FS_TEXT)
 	# bolinhas das páginas
 	var x0 := TEXT_BOX.position.x + 4
 	for k in pages.size():
