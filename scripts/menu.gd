@@ -41,6 +41,8 @@ func _ready() -> void:
 		["settings", "Configurações", "Som, música, tela cheia e efeito VHS.", func(): Panels.open_settings(self)],
 		["quit", "Sair", "O peso continua aqui quando você voltar.", func(): get_tree().quit()],
 	]
+	if OS.has_feature("web"):
+		items.pop_back()   # no navegador não dá para "sair": é só fechar a aba
 	for i in items.size():
 		hot.append(0.0)
 

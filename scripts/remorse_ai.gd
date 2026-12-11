@@ -28,6 +28,7 @@ var nodes := 0
 var _deadline := 0
 var _timed_out := false
 var _rng := RandomNumberGenerator.new()
+var time_scale := 1.0   ## multiplica o tempo máximo de pensar (o navegador usa menos)
 
 
 func _init(lvl := 1) -> void:
@@ -40,7 +41,7 @@ func choose(g: RemorseGame) -> Dictionary:
 	var cfg: Dictionary = LEVELS[level]
 	nodes = 0
 	_timed_out = false
-	_deadline = Time.get_ticks_msec() + int(cfg.time)
+	_deadline = Time.get_ticks_msec() + int(cfg.time * time_scale)
 	var root := _candidates(g)
 	if root.is_empty():
 		return {}

@@ -73,7 +73,7 @@ Aurélio, rei de Alvor, nunca tinha perdido uma batalha, e de tanto vencer ficou
 - Vitória por xeque-mate.
 
 ## Inteligência artificial
-`scripts/remorse_ai.gd`: negamax com poda alfa-beta, aprofundamento iterativo e quiescência (só capturas), rodando numa thread para o jogo não travar.
+`scripts/remorse_ai.gd`: negamax com poda alfa-beta, aprofundamento iterativo e quiescência (só capturas), rodando numa thread para o jogo não travar. Na versão para navegador não há threads: a IA pensa direto no quadro, depois do "...", com metade do tempo máximo.
 
 | Nível | Profundidade | Quiescência | Ruído | Tempo máx. |
 |---|---|---|---|---|
@@ -115,6 +115,12 @@ Como culpadas dão xeque, a peça que captura (e fica culpada) ainda pode dar xe
   - **O General Cinzento** (batalha do chefe): mi menor, 136 BPM, baixo que não para, riff em semicolcheias e bateria pesada; primeiro a ameaça em notas longas, depois a melodia.
 - A partitura está no script como listas `(nota, duração)`: dá pra mudar melodia, acordes e andamento e gerar de novo.
 - `scripts/music.gd` (autoload) faz crossfade entre as faixas. Em Configurações: música liga/desliga e volume, separado dos efeitos.
+
+## Publicar (itch.io)
+- `export_presets.cfg` tem três versões: **Web** (sem threads, roda em qualquer navegador, sem precisar de SharedArrayBuffer), **Windows** e **Linux** (um arquivo só cada).
+- `tools/export.sh [godot]` gera tudo em `dist/` (ignorado pelo git) e já compacta: `remorse-web.zip`, `remorse-windows.zip`, `remorse-linux.zip`. Precisa dos export templates 4.8 (no editor: Editor → Manage Export Templates).
+- `docs/itch/PAGINA.md`: passo a passo da página, com os textos em português e inglês, tags e configurações; capa em `docs/itch/capa.png` e capturas em `docs/` e `docs/itch/`.
+- Ícone do jogo: `tools/gen_icon.py` → `assets/sprites/icon.png`. Na versão web o botão "Sair" some (é só fechar a aba).
 
 ## Estrutura
 - `scripts/remorse_game.gd` — regras (sem dependência de interface; dá pra reaproveitar na versão 3D).

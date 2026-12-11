@@ -76,6 +76,7 @@ var portrait := [RemorseGame.KING, RemorseGame.KING]   ## peça grande de cada l
 var unit_of := {}                 ## id da peça no tabuleiro -> soldado do exército (campanha)
 var ai_level := 1
 var ai_thread: Thread
+var ai_sync := false   ## navegador sem threads: a IA pensa no próprio quadro, depois do "..."
 var ai: RemorseAI
 var ai_ply := -1
 var ai_started := 0
@@ -294,7 +295,12 @@ func _ai_turn() -> bool:
 
 
 func _thinking() -> bool:
-	return ai_thread != null
+	return ai_thread != null or ai_sync
+
+
+## No navegador (versão para o itch.io) não há threads: aí a IA roda direto.
+static func _threads_ok() -> bool:
+	return not OS.has_feature("web") or OS.has_feature("threads")
 
 
 func _maybe_ai() -> void:
@@ -303,17 +309,28 @@ func _maybe_ai() -> void:
 	ai = RemorseAI.new(ai_level)
 	ai_ply = game.ply
 	ai_started = Time.get_ticks_msec()
+	if not _threads_ok():
+		ai.time_scale = 0.5   # trava a tela enquanto pensa: pensa menos
+		ai_sync = true
+		return
 	ai_thread = Thread.new()
 	ai_thread.start(ai.choose.bind(game.clone()))
 
 
 func _poll_ai() -> void:
-	if ai_thread == null or ai_thread.is_alive() or _animating():
+	if (ai_thread == null and not ai_sync) or _animating():
+		return
+	if ai_thread != null and ai_thread.is_alive():
 		return
 	if Time.get_ticks_msec() - ai_started < AI_MIN_THINK_MS:
 		return
-	var res: Dictionary = ai_thread.wait_to_finish()
-	ai_thread = null
+	var res: Dictionary
+	if ai_sync:
+		ai_sync = false
+		res = ai.choose(game.clone())
+	else:
+		res = ai_thread.wait_to_finish()
+		ai_thread = null
 	# a partida mudou enquanto pensava (desfazer/reiniciar): descarta e pensa de novo se for o caso
 	if game.ply != ai_ply or not _ai_turn():
 		_maybe_ai()

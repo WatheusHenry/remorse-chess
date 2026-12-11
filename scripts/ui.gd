@@ -147,7 +147,8 @@ static func button(text: String, cb: Callable, min_width := 0) -> Button:
 	b.custom_minimum_size = Vector2(min_width, 28)
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.pressed.connect(func(): Sfx.play("ui"))
-	b.pressed.connect(cb)
+	if cb.is_valid():   # o tutorial cria alguns botões sem ação e liga depois
+		b.pressed.connect(cb)
 	b.resized.connect(func(): b.pivot_offset = b.size / 2.0)
 	b.mouse_entered.connect(func():
 		if b.disabled:
