@@ -38,6 +38,15 @@ var popups: Array = []   ## { text, pos, color, t }
 var pause_layer: Control
 var end_layer: Control
 
+# --- IA
+const AI_MIN_THINK_MS := 450      ## nem a IA fácil responde "instantâneo"
+var ai_color := -1                ## -1 = dois jogadores
+var ai_level := 1
+var ai_thread: Thread
+var ai: RemorseAI
+var ai_ply := -1
+var ai_started := 0
+
 
 func _ready() -> void:
 	theme = UI.theme()
@@ -46,6 +55,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	game.guilty_give_check = Settings.guilty_give_check
 	Settings.changed.connect(func(): game.guilty_give_check = Settings.guilty_give_check)
+	_setup_match()
 
 	var pause_btn := UI.button("II", _open_pause)
 	pause_btn.position = Vector2(598, 10)
@@ -53,8 +63,65 @@ func _ready() -> void:
 	add_child(pause_btn)
 
 
+func _setup_match() -> void:
+	ai_color = -1
+	flipped = false
+	if Settings.vs_ai:
+		var human: int = Settings.human_color
+		if human == 2:
+			human = randi() % 2
+		ai_color = 1 - human
+		ai_level = Settings.ai_level
+		flipped = human == RemorseGame.BLACK
+	_maybe_ai()
+
+
+func _exit_tree() -> void:
+	if ai != null:
+		ai.abort()
+	if ai_thread != null:
+		ai_thread.wait_to_finish()
+
+
+# ---------------------------------------------------------------- IA
+
+func _ai_turn() -> bool:
+	return ai_color >= 0 and game.turn == ai_color and game.result == ""
+
+
+func _thinking() -> bool:
+	return ai_thread != null
+
+
+func _maybe_ai() -> void:
+	if not _ai_turn() or _thinking():
+		return
+	ai = RemorseAI.new(ai_level)
+	ai_ply = game.ply
+	ai_started = Time.get_ticks_msec()
+	ai_thread = Thread.new()
+	ai_thread.start(ai.choose.bind(game.clone()))
+
+
+func _poll_ai() -> void:
+	if ai_thread == null or ai_thread.is_alive():
+		return
+	if Time.get_ticks_msec() - ai_started < AI_MIN_THINK_MS:
+		return
+	var res: Dictionary = ai_thread.wait_to_finish()
+	ai_thread = null
+	# a partida mudou enquanto pensava (desfazer/reiniciar): descarta e pensa de novo se for o caso
+	if game.ply != ai_ply or not _ai_turn():
+		_maybe_ai()
+		return
+	if not res.is_empty():
+		_commit(res.move, res.promo)
+
+
 func _process(delta: float) -> void:
 	anim_t += delta
+	if pause_layer == null:
+		_poll_ai()
 	for p in popups:
 		p.t += delta
 	popups = popups.filter(func(p): return p.t < 1.3)
@@ -97,7 +164,7 @@ func _draw() -> void:
 			draw_rect(rect, C_LAST)
 		if s == check_sq:
 			draw_rect(rect, C_CHECK)
-		if s == hovered and s != selected and _interactive():
+		if s == hovered and s != selected and _interactive() and not _ai_turn():
 			UI.pixel_frame(self, rect, Color(1, 1, 1, 0.35))
 		if s == selected:
 			UI.pixel_frame(self, rect, UI.C_GOLD)
@@ -155,10 +222,18 @@ func _draw_turn_indicator() -> void:
 	UI.pixel_frame(self, box, UI.C_BORDER, 2)
 	UI.draw_piece(self, RemorseGame.KING, game.turn, box.position + Vector2(8, 6))
 	var txt := "vez"
-	if game.result == "" and game.in_check(game.turn):
+	if ai_color >= 0:
+		txt = "pensando" if game.turn == ai_color else "sua vez"
+		if txt == "pensando":
+			txt += ".".repeat(int(anim_t * 3.0) % 4)
+	if game.result == "" and game.in_check(game.turn) and game.turn != ai_color:
 		txt = "XEQUE"
-	draw_string(UI.font(), Vector2(box.position.x, box.end.y + 14), txt, HORIZONTAL_ALIGNMENT_CENTER,
-		box.size.x, UI.FS_SMALL * 2, UI.C_ACCENT if txt == "XEQUE" else UI.C_DIM)
+	draw_string(UI.font(), Vector2(box.position.x - 20, box.end.y + 14), txt, HORIZONTAL_ALIGNMENT_CENTER,
+		box.size.x + 40, UI.FS_SMALL * 2, UI.C_ACCENT if txt == "XEQUE" else UI.C_DIM)
+	if ai_color >= 0:
+		var lv: String = RemorseAI.LEVELS[ai_level].name
+		draw_string(UI.font(), Vector2(box.position.x - 20, box.position.y - 8), "CPU " + lv,
+			HORIZONTAL_ALIGNMENT_CENTER, box.size.x + 40, UI.FS_SMALL, UI.C_DIM)
 
 
 func _corners(r: Rect2, c: Color) -> void:
@@ -216,7 +291,7 @@ func _gui_input(event: InputEvent) -> void:
 				return
 		promo_pending = {}
 		return
-	if game.result != "":
+	if game.result != "" or _ai_turn():
 		return
 	var s := _sq_from_pos(pos)
 	if s < 0:
@@ -283,22 +358,32 @@ func _commit(m: Dictionary, promo := RemorseGame.QUEEN) -> void:
 			_popup.bind(POPUP.check[0], _sq_pos(k) + Vector2(SQ / 2, 0), POPUP.check[1]))
 	if game.result != "":
 		get_tree().create_timer(1.0).timeout.connect(_open_end)
+	_maybe_ai()
 
 
 func _on_undo() -> void:
 	if not game.can_undo():
 		return
 	game.undo()
+	# contra a IA, desfaz também o lance dela para voltar à sua vez
+	if ai_color >= 0 and game.turn == ai_color and game.can_undo():
+		game.undo()
 	Sfx.play_effects(game.effects)
 	promo_pending = {}
 	_deselect()
+	if ai != null:
+		ai.abort()
+	_maybe_ai()
 
 
 func _restart() -> void:
+	if ai != null:
+		ai.abort()
 	game.reset()
 	popups.clear()
 	promo_pending = {}
 	_deselect()
+	_setup_match()
 
 
 # ---------------------------------------------------------------- pausa e fim
@@ -331,6 +416,8 @@ func _open_end() -> void:
 		return
 	_close_pause()
 	var title := "Xeque-mate!" if game.result.begins_with("Xeque") else "Empate"
+	if ai_color >= 0 and game.result.begins_with("Xeque"):
+		title = "Você perdeu..." if game.turn != ai_color else "Você venceu!"
 	var vb := UI.overlay(self, title, 240)
 	end_layer = vb.get_meta("overlay")
 	var msg := UI.label(game.result.trim_prefix("Xeque-mate! "))

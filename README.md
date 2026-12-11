@@ -9,7 +9,8 @@ Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogame
 2. **F5** para jogar (dois jogadores no mesmo PC).
 
 ## Telas e controles
-- **Menu principal:** Jogar, Como jogar, Configurações, Sair (Enter também começa).
+- **Menu principal:** Jogar, Como jogar, Configurações, Sair.
+- **Novo jogo:** contra o computador (Fácil, Médio ou Difícil; jogar de brancas, pretas ou sorteio) ou 2 jogadores no mesmo PC. A última escolha fica salva.
 - **Jogo:** só o tabuleiro, centralizado. O quadradinho à esquerda mostra de quem é a vez. Os acontecimentos aparecem como textos flutuantes sobre as peças ("CULPA!", "ABSOLVIDO!", "XEQUE!").
 - Clique na peça e depois no destino. Pontos = lances; cantos = capturas; **X vermelho** = captura bloqueada pela culpa.
 - **Esc** (ou o botão II) pausa: continuar, desfazer, virar tabuleiro, reiniciar, como jogar, configurações, menu.
@@ -27,6 +28,17 @@ Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogame
 - **Bispo que captura** fica culpado e se **autoabsolve no fim do próximo lance** do dono.
 - Sem bispos, ninguém é absolvido, até um peão promover a bispo.
 - Vitória por xeque-mate.
+
+## Inteligência artificial
+`scripts/remorse_ai.gd`: negamax com poda alfa-beta, aprofundamento iterativo e quiescência (só capturas), rodando numa thread para o jogo não travar.
+
+| Nível | Profundidade | Quiescência | Ruído | Tempo máx. |
+|---|---|---|---|---|
+| Fácil | 1 lance | não | ±90 centipeões | 1,5 s |
+| Médio | 2 lances | 2 | ±12 | 3 s |
+| Difícil | 3 lances | 3 | nenhum | 6 s |
+
+A avaliação entende as regras do Remorse: peça culpada vale 70% (90% se já está sendo absolvida), bispos valem mais quando há culpados para absolver, e ficar sem bispo com peças culpadas é penalizado. Contra a IA, **Desfazer** volta o seu lance e o dela.
 
 ## Decisões de interpretação (fáceis de mudar)
 | Ponto ambíguo | Escolha atual | Onde mudar |
@@ -54,4 +66,4 @@ Atenção: com "culpadas não dão xeque", **um lance de captura nunca dá xeque
 - `scripts/menu.gd`, `scripts/game.gd` — telas de menu e de jogo.
 - `scripts/panels.gd` — painéis de Configurações e Como jogar; `scripts/ui.gd` — tema e componentes pixel art.
 - `scripts/settings.gd`, `scripts/sfx.gd` — autoloads de configurações e som.
-- `tests/test_rules.gd` — testes: `godot --headless --path . -s tests/test_rules.gd`
+- `tests/test_rules.gd`, `tests/test_ai.gd` — testes: `godot --headless --path . -s tests/test_rules.gd`

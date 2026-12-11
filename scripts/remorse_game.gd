@@ -354,7 +354,8 @@ func _is_safe(m: Dictionary, color: int) -> bool:
 
 # ---------------------------------------------------------------- executar lance
 
-func make_move(m: Dictionary, promo_type := QUEEN) -> void:
+## quick = true: usado pela IA na busca. Pula notação, log e detecção de fim de jogo.
+func make_move(m: Dictionary, promo_type := QUEEN, quick := false) -> void:
 	_history.append(_snapshot())
 	events.clear()
 	effects.clear()
@@ -414,11 +415,14 @@ func make_move(m: Dictionary, promo_type := QUEEN) -> void:
 
 	effects.push_front("capture" if captured != null else ("castle" if m.castle != "" else "move"))
 
-	# notação
-	var note := _notation(m, p, captured, promo_type)
 	ply += 1
 	turn = 1 - turn
 	last_move = {"from": m.from, "to": m.to}
+	if quick:
+		return
+
+	# notação
+	var note := _notation(m, p, captured, promo_type)
 
 	# fim de jogo
 	var opp_moves := all_legal_moves(turn)
@@ -496,6 +500,21 @@ func _notation(m: Dictionary, p: Dictionary, captured, promo_type: int) -> Strin
 
 
 # ---------------------------------------------------------------- desfazer
+
+## Cópia independente do estado (para a IA pensar em outra thread).
+func clone() -> RemorseGame:
+	var g := RemorseGame.new()
+	g.board = board.duplicate(true)
+	g.turn = turn
+	g.ply = ply
+	g.ep_square = ep_square
+	g.next_id = next_id
+	g.pending = pending.duplicate(true)
+	g.result = result
+	g.guilty_give_check = guilty_give_check
+	g.last_move = last_move.duplicate()
+	return g
+
 
 func _snapshot() -> Dictionary:
 	return {"board": board.duplicate(true), "turn": turn, "ply": ply, "ep": ep_square,

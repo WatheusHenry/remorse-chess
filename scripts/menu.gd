@@ -24,7 +24,33 @@ func _ready() -> void:
 
 
 func _on_play() -> void:
-	get_tree().change_scene_to_file(GAME_SCENE)
+	var vb := UI.overlay(self, "Novo jogo", 330)
+	var layer: Control = vb.get_meta("overlay")
+	vb.add_child(UI.label("Adversário", UI.FS_TEXT, UI.C_DIM))
+	var ai_box := VBoxContainer.new()
+	ai_box.add_theme_constant_override("separation", 6)
+	vb.add_child(UI.choice_row(["Computador", "2 jogadores"], 0 if Settings.vs_ai else 1,
+		func(i): Settings.set_value("vs_ai", i == 0); ai_box.visible = i == 0))
+	ai_box.visible = Settings.vs_ai
+	vb.add_child(ai_box)
+	ai_box.add_child(UI.label("Dificuldade", UI.FS_TEXT, UI.C_DIM))
+	ai_box.add_child(UI.choice_row(["Fácil", "Médio", "Difícil"], Settings.ai_level,
+		func(i): Settings.set_value("ai_level", i)))
+	ai_box.add_child(UI.label("Suas peças", UI.FS_TEXT, UI.C_DIM))
+	ai_box.add_child(UI.choice_row(["Brancas", "Pretas", "Sorteio"], Settings.human_color,
+		func(i): Settings.set_value("human_color", i)))
+	var spacer := Control.new()
+	spacer.custom_minimum_size.y = 4
+	vb.add_child(spacer)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	vb.add_child(row)
+	var back := UI.button("Voltar", func(): layer.queue_free())
+	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(back)
+	var start := UI.button("Começar", func(): get_tree().change_scene_to_file(GAME_SCENE))
+	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(start)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -50,7 +76,7 @@ func _draw() -> void:
 	var bob := 0 if fmod(anim_t, 1.2) < 0.6 else 1
 	_deco(Vector2(128, 190), RemorseGame.PAWN, RemorseGame.WHITE, true, bob)
 	_deco(Vector2(448, 190), RemorseGame.BISHOP, RemorseGame.BLACK, false, 1 - bob)
-	draw_string(f, Vector2(0, 350), "v0.3  -  Esc pausa  |  M som  |  F11 tela cheia",
+	draw_string(f, Vector2(0, 350), "v0.4  -  Esc pausa  |  M som  |  F11 tela cheia",
 		HORIZONTAL_ALIGNMENT_CENTER, 640, UI.FS_SMALL, UI.C_DIM)
 
 

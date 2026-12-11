@@ -10,6 +10,11 @@ var sound_on := true
 var volume := 0.8
 var fullscreen := false
 
+# última configuração de partida
+var vs_ai := true
+var ai_level := 1        ## 0 fácil, 1 médio, 2 difícil
+var human_color := 0     ## 0 brancas, 1 pretas, 2 sorteio
+
 
 func _ready() -> void:
 	var cf := ConfigFile.new()
@@ -18,6 +23,9 @@ func _ready() -> void:
 		sound_on = cf.get_value("audio", "sound_on", sound_on)
 		volume = cf.get_value("audio", "volume", volume)
 		fullscreen = cf.get_value("video", "fullscreen", fullscreen)
+		vs_ai = cf.get_value("match", "vs_ai", vs_ai)
+		ai_level = cf.get_value("match", "ai_level", ai_level)
+		human_color = cf.get_value("match", "human_color", human_color)
 	_apply()
 
 
@@ -29,6 +37,9 @@ func set_value(key: String, value) -> void:
 	cf.set_value("audio", "sound_on", sound_on)
 	cf.set_value("audio", "volume", volume)
 	cf.set_value("video", "fullscreen", fullscreen)
+	cf.set_value("match", "vs_ai", vs_ai)
+	cf.set_value("match", "ai_level", ai_level)
+	cf.set_value("match", "human_color", human_color)
 	cf.save(PATH)
 	changed.emit()
 

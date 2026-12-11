@@ -37,11 +37,11 @@ static func theme() -> Theme:
 	t.default_font_size = FS_TEXT
 	t.set_color("font_color", "Label", C_TEXT)
 	t.set_color("default_color", "RichTextLabel", C_TEXT)
-	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = {"normal": Color("#2a1420"), "hover": Color("#4a1d38"),
-			"pressed": Color("#5c1546"), "disabled": Color("#1d1117"), "focus": Color(0, 0, 0, 0)}[state]
-		sb.border_color = C_DIM if state == "disabled" else (C_GOLD if state == "hover" else C_BORDER)
+			"pressed": Color("#6e1a52"), "hover_pressed": Color("#7d1f5e"), "disabled": Color("#1d1117"), "focus": Color(0, 0, 0, 0)}[state]
+		sb.border_color = C_DIM if state == "disabled" else (C_GOLD if state in ["hover", "pressed", "hover_pressed"] else C_BORDER)
 		if state == "focus":
 			sb.border_color = C_GOLD
 			sb.draw_center = false
@@ -78,6 +78,21 @@ static func button(text: String, cb: Callable, min_width := 0) -> Button:
 	b.pressed.connect(func(): Sfx.play("ui"))
 	b.pressed.connect(cb)
 	return b
+
+
+## Grupo de botões de escolha única. options: textos; on_pick(i) é chamado ao escolher.
+static func choice_row(options: Array, selected: int, on_pick: Callable) -> HBoxContainer:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 6)
+	var group := ButtonGroup.new()
+	for i in options.size():
+		var b := button(options[i], on_pick.bind(i))
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = i == selected
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hb.add_child(b)
+	return hb
 
 
 static func label(text: String, size := FS_TEXT, color := C_TEXT) -> Label:
