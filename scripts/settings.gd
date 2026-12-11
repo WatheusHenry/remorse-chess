@@ -1,0 +1,49 @@
+extends Node
+## Autoload "Settings": preferências do jogador, salvas em user://settings.cfg.
+
+signal changed
+
+const PATH := "user://settings.cfg"
+
+var guilty_give_check := false
+var sound_on := true
+var volume := 0.8
+var fullscreen := false
+
+
+func _ready() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(PATH) == OK:
+		guilty_give_check = cf.get_value("rules", "guilty_give_check", guilty_give_check)
+		sound_on = cf.get_value("audio", "sound_on", sound_on)
+		volume = cf.get_value("audio", "volume", volume)
+		fullscreen = cf.get_value("video", "fullscreen", fullscreen)
+	_apply()
+
+
+func set_value(key: String, value) -> void:
+	set(key, value)
+	_apply()
+	var cf := ConfigFile.new()
+	cf.set_value("rules", "guilty_give_check", guilty_give_check)
+	cf.set_value("audio", "sound_on", sound_on)
+	cf.set_value("audio", "volume", volume)
+	cf.set_value("video", "fullscreen", fullscreen)
+	cf.save(PATH)
+	changed.emit()
+
+
+func _apply() -> void:
+	var w := get_window()
+	if fullscreen and w.mode != Window.MODE_FULLSCREEN:
+		w.mode = Window.MODE_FULLSCREEN
+	elif not fullscreen and w.mode == Window.MODE_FULLSCREEN:
+		w.mode = Window.MODE_WINDOWED
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_F11:
+			set_value("fullscreen", not fullscreen)
+		elif event.keycode == KEY_M:
+			set_value("sound_on", not sound_on)

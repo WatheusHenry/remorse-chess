@@ -186,14 +186,6 @@ def splatter(draw, w, h, rng, count, big=1):
             draw.rectangle([cx - 1, cy + ln, cx + wdt, cy + ln + 1], fill=color)
 
 
-def background():
-    w, h = 640, 360
-    img = Image.new("RGBA", (w, h), rgba(BG))
-    splatter(ImageDraw.Draw(img), w, h, random.Random(7), 120)
-    img = Image.alpha_composite(img, Image.new("RGBA", (w, h), (18, 10, 16, 140)))
-    img.save(os.path.join(ROOT, "background.png"))
-
-
 def board():
     """8x8 casas de 32px + moldura de 16px = 288x288."""
     size = 288
@@ -239,7 +231,6 @@ def icons():
 if __name__ == "__main__":
     os.makedirs(ROOT, exist_ok=True)
     pieces()
-    background()
     board()
     icons()
     print("sprites gerados em", os.path.normpath(ROOT))

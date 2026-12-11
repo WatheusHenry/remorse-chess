@@ -1,6 +1,5 @@
-class_name Sfx
 extends Node
-## Toca os efeitos sonoros de assets/sfx/. Vários players para os sons se sobreporem.
+## Autoload "Sfx": toca os efeitos sonoros de assets/sfx/. Vários players para os sons se sobreporem.
 
 const NAMES := ["move", "select", "capture", "castle", "guilt", "absolve_start", "absolved",
 	"interrupted", "check", "mate", "draw", "promote", "blocked", "undo", "ui"]
@@ -11,7 +10,6 @@ const DELAY := {"move": 0.0, "capture": 0.0, "castle": 0.0, "promote": 0.08, "gu
 	"absolve_start": 0.1, "absolved": 0.25, "interrupted": 0.2, "check": 0.3, "mate": 0.35,
 	"draw": 0.3, "undo": 0.0}
 
-var muted := false
 var _streams := {}
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
@@ -27,11 +25,12 @@ func _ready() -> void:
 
 
 func play(sound: String, pitch_jitter := 0.0) -> void:
-	if muted or not _streams.has(sound):
+	if not Settings.sound_on or Settings.volume <= 0.0 or not _streams.has(sound):
 		return
 	var p := _players[_next]
 	_next = (_next + 1) % POOL
 	p.stream = _streams[sound]
+	p.volume_db = linear_to_db(Settings.volume)
 	p.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter)
 	p.play()
 

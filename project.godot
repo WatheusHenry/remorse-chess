@@ -4,8 +4,13 @@ config_version=5
 [application]
 
 config/name="Remorse Chess"
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
+
+[autoload]
+
+Settings="*res://scripts/settings.gd"
+Sfx="*res://scripts/sfx.gd"
 
 [display]
 

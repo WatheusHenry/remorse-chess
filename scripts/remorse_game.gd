@@ -44,6 +44,8 @@ var move_log: Array = []  ## Strings
 var last_move := {}
 var events: Array = []    ## mensagens geradas pelo último lance
 var effects: Array = []   ## tags do último lance para sons/animações: move, capture, castle, promote, guilt, absolve_start, absolved, interrupted, check, mate, draw
+## [tag, casa] dos efeitos localizados do último lance (guilt, absolve_start, absolved, interrupted)
+var effect_at: Array = []
 var _history: Array = []  ## snapshots para desfazer
 
 
@@ -356,6 +358,7 @@ func make_move(m: Dictionary, promo_type := QUEEN) -> void:
 	_history.append(_snapshot())
 	events.clear()
 	effects.clear()
+	effect_at.clear()
 	var p = board[m.from]
 	var color: int = p.color
 	var captured = board[m.capture] if m.capture >= 0 else null
@@ -386,6 +389,7 @@ func make_move(m: Dictionary, promo_type := QUEEN) -> void:
 	if captured != null:
 		p.guilty = true
 		effects.append("guilt")
+		effect_at.append(["guilt", m.to])
 		events.append("%s capturou %s e ficou CULPADO(A)." % [NAME_PT[p.type], NAME_PT[captured.type]])
 		if p.type == BISHOP:
 			pending.append({"piece_id": p.id, "bishop_id": p.id, "created_ply": ply,
@@ -402,6 +406,7 @@ func make_move(m: Dictionary, promo_type := QUEEN) -> void:
 				pending.append({"piece_id": q.id, "bishop_id": p.id, "created_ply": ply,
 					"complete_ply": ply + 2, "self_cleanse": false})
 				effects.append("absolve_start")
+				effect_at.append(["absolve_start", s])
 				events.append("Bispo começou a absolver %s em %s." % [NAME_PT[q.type], sq_name(s)])
 
 	# concluir absolvições cujo prazo é o fim deste lance
@@ -447,19 +452,23 @@ func _resolve_pending() -> void:
 		if a.self_cleanse:
 			piece.guilty = false
 			effects.append("absolved")
+			effect_at.append(["absolved", ps])
 			events.append("O Bispo em %s absolveu a si mesmo." % sq_name(ps))
 			continue
 		var bishop = board[bs]
 		if bishop.type != BISHOP or bishop.last_moved_ply != a.created_ply:
 			effects.append("interrupted")
+			effect_at.append(["interrupted", ps])
 			events.append("Absolvição de %s interrompida (o bispo saiu)." % NAME_PT[piece.type])
 			continue
 		if not adjacent(ps, bs):
 			effects.append("interrupted")
+			effect_at.append(["interrupted", ps])
 			events.append("Absolvição de %s interrompida (não está mais ao lado do bispo)." % NAME_PT[piece.type])
 			continue
 		piece.guilty = false
 		effects.append("absolved")
+		effect_at.append(["absolved", ps])
 		events.append("%s em %s foi ABSOLVIDO(A) e pode capturar de novo." % [NAME_PT[piece.type], sq_name(ps)])
 	pending = keep
 
@@ -512,3 +521,4 @@ func undo() -> void:
 	last_move = s.last
 	events = ["Lance desfeito."]
 	effects = ["undo"]
+	effect_at = []

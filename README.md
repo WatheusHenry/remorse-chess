@@ -8,15 +8,17 @@ Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogame
 1. Godot 4.8 ou mais novo → **Importar** → selecione o `project.godot` desta pasta.
 2. **F5** para jogar (dois jogadores no mesmo PC).
 
-## Controles
-- Clique na peça, depois na casa de destino. Pontos = lances; anéis = capturas.
-- **✕ vermelho** = captura que a peça faria, mas a culpa bloqueia.
-- **R** novo jogo · **Z** desfazer · **M** liga/desliga som · **F11** tela cheia · botão **Virar** gira o tabuleiro.
+## Telas e controles
+- **Menu principal:** Jogar, Como jogar, Configurações, Sair (Enter também começa).
+- **Jogo:** só o tabuleiro, centralizado. O quadradinho à esquerda mostra de quem é a vez. Os acontecimentos aparecem como textos flutuantes sobre as peças ("CULPA!", "ABSOLVIDO!", "XEQUE!").
+- Clique na peça e depois no destino. Pontos = lances; cantos = capturas; **X vermelho** = captura bloqueada pela culpa.
+- **Esc** (ou o botão II) pausa: continuar, desfazer, virar tabuleiro, reiniciar, como jogar, configurações, menu.
+- **Configurações** (no menu ou na pausa, salvas em `user://settings.cfg`): culpadas dão xeque, som, volume, tela cheia.
+- Atalhos: **Z** desfazer · **M** som · **F11** tela cheia.
 
 ## Legenda visual
 - **Ficha vermelha** embaixo da peça + **lágrima** = peça culpada (não captura).
 - **Moldura dourada piscando** = peça sendo absolvida.
-- **X vermelho** = captura que a culpa bloqueou.
 
 ## Regras implementadas
 - Peça que captura recebe a **ficha de culpa** (disco vermelho embaixo dela).
@@ -29,7 +31,7 @@ Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogame
 ## Decisões de interpretação (fáceis de mudar)
 | Ponto ambíguo | Escolha atual | Onde mudar |
 |---|---|---|
-| Culpada dá xeque? | **Não** por padrão (não ameaça ninguém). Opção na tela: "Peças culpadas dão xeque". | `guilty_give_check` em `scripts/remorse_game.gd` |
+| Culpada dá xeque? | **Não** por padrão (não ameaça ninguém). Opção em Configurações: "Peças culpadas dão xeque". | `guilty_give_check` em `scripts/remorse_game.gd` |
 | Quando a absolvição conclui | Fim do próximo lance do dono | `_resolve_pending()` |
 | Peça culpada andando para o lado de um bispo parado | Não absolve: o bispo precisa se mover até ela | `make_move()` |
 
@@ -40,6 +42,7 @@ Atenção: com "culpadas não dão xeque", **um lance de captura nunca dá xeque
   Para pixels 100% uniformes, troque `display/window/stretch/scale_mode` para `integer` (o jogo fica menor em janelas que não são múltiplo de 640×360).
 - Peças 32×32 em `assets/sprites/pieces.png` (linha 1 brancas, linha 2 pretas; ordem: peão, cavalo, bispo, torre, dama, rei).
 - Os sprites são gerados por `tools/gen_art.py` (Pillow). Dá pra editar os PNGs direto no Aseprite, mas aí não rode o script de novo.
+- Fundo: halftone animado em shader (`shaders/halftone.gdshader`); cores, tamanho da célula e velocidade são `uniform`s editáveis.
 - Fonte: [Jersey 10](https://fonts.google.com/specimen/Jersey+10) (SIL Open Font License, ver `assets/fonts/OFL.txt`).
 
 ## Sons
@@ -48,5 +51,7 @@ Atenção: com "culpadas não dão xeque", **um lance de captura nunca dá xeque
 
 ## Estrutura
 - `scripts/remorse_game.gd` — regras (sem dependência de interface; dá pra reaproveitar na versão 3D).
-- `scripts/main.gd` — desenho 2D, input, painel.
+- `scripts/menu.gd`, `scripts/game.gd` — telas de menu e de jogo.
+- `scripts/panels.gd` — painéis de Configurações e Como jogar; `scripts/ui.gd` — tema e componentes pixel art.
+- `scripts/settings.gd`, `scripts/sfx.gd` — autoloads de configurações e som.
 - `tests/test_rules.gd` — testes: `godot --headless --path . -s tests/test_rules.gd`
