@@ -4,6 +4,7 @@ extends Control
 ## Resolução interna 640x360. Casas e peças de 32x32.
 
 const MENU_SCENE := "res://scenes/menu.tscn"
+const RUN_SCENE := "res://scenes/run_map.tscn"
 const SQ := 32
 const BOARD_POS := Vector2(176, 30)           ## canto da imagem do tabuleiro (288x298, com moldura)
 const ORIGIN := BOARD_POS + Vector2(16, 16)   ## canto da casa a8 (sem virar)
@@ -67,6 +68,9 @@ var _key_hover: PixelBox
 # --- IA
 const AI_MIN_THINK_MS := 450      ## nem a IA fácil responde "instantâneo"
 var ai_color := -1                ## -1 = dois jogadores
+var run_mode := false             ## batalha da campanha
+var start_counts := [START_COUNT, START_COUNT]
+var unit_of := {}                 ## id da peça no tabuleiro -> soldado do exército (campanha)
 var ai_level := 1
 var ai_thread: Thread
 var ai: RemorseAI
@@ -108,14 +112,57 @@ func _ready() -> void:
 func _setup_match() -> void:
 	ai_color = -1
 	flipped = false
-	if Settings.vs_ai:
+	run_mode = Run.active() and not Run.battle_node().is_empty()
+	if run_mode:
+		_setup_run_battle()
+	elif Settings.vs_ai:
 		var human: int = Settings.human_color
 		if human == 2:
 			human = randi() % 2
 		ai_color = 1 - human
 		ai_level = Settings.ai_level
 		flipped = human == RemorseGame.BLACK
+	_count_start()
 	_maybe_ai()
+
+
+## Quantas peças de cada tipo cada lado tinha no começo (para mostrar as capturas).
+func _count_start() -> void:
+	start_counts = [{}, {}]
+	for p in game.board:
+		if p != null and p.type != RemorseGame.KING:
+			start_counts[p.color][p.type] = start_counts[p.color].get(p.type, 0) + 1
+
+
+## Campanha: seu exército (brancas, com nomes e culpa que vem de antes) contra o do nó.
+func _setup_run_battle() -> void:
+	var node := Run.battle_node()
+	game.clear_board()
+	game.rout_wins = true
+	unit_of.clear()
+	var army: Array = Run.data.army
+	var types: Array = []
+	for u in army:
+		types.append(u.type)
+	for e in Run.formation(types, RemorseGame.WHITE):
+		var u: Dictionary = army[e[1]]
+		var p := game._spawn(e[0], u.type, RemorseGame.WHITE, u.guilty and u.type != RemorseGame.KING)
+		unit_of[p.id] = u
+	var enemy: Array = [RemorseGame.KING]
+	enemy.append_array(node.enemy)
+	for e in Run.formation(enemy, RemorseGame.BLACK):
+		game._spawn(e[0], enemy[e[1]], RemorseGame.BLACK)
+	ai_color = RemorseGame.BLACK
+	ai_level = node.ai
+
+
+func _survivors() -> Array:
+	var out: Array = []
+	for s in 64:
+		var p = game.piece_at(s)
+		if p != null and p.color == RemorseGame.WHITE and unit_of.has(p.id):
+			out.append({"uid": unit_of[p.id].uid, "type": p.type, "guilty": p.guilty})
+	return out
 
 
 func _exit_tree() -> void:
@@ -395,6 +442,18 @@ func _draw() -> void:
 	for p in popups:
 		_draw_popup(p)
 
+	# campanha: nome do soldado sob o mouse
+	if run_mode and hovered >= 0 and _interactive() and promo_pending.is_empty():
+		var hp = game.piece_at(hovered)
+		if hp != null and unit_of.has(hp.id):
+			var u: Dictionary = unit_of[hp.id]
+			var label: String = u.name if hp.type != RemorseGame.KING else "O Rei"
+			var w := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_TEXT).x + 18
+			var tp := _sq_pos(hovered) + Vector2(16 - w / 2, -24)
+			tp.x = clampf(tp.x, 8, 632 - w)
+			_plaque_box.draw(get_canvas_item(), Rect2(tp.round(), Vector2(w, 24)))
+			draw_string(f, tp.round() + Vector2(0, 17), label, HORIZONTAL_ALIGNMENT_CENTER, w, UI.FS_TEXT, UI.INK)
+
 	if not promo_pending.is_empty():
 		_draw_promo_picker()
 
@@ -473,10 +532,11 @@ func _lost(color: int) -> Array:
 	var promoted := 0
 	for t in [RemorseGame.QUEEN, RemorseGame.ROOK, RemorseGame.BISHOP, RemorseGame.KNIGHT]:
 		var n: int = cur.get(t, 0)
-		promoted += maxi(0, n - START_COUNT[t])
-		for i in maxi(0, START_COUNT[t] - n):
+		var n0: int = start_counts[color].get(t, 0)
+		promoted += maxi(0, n - n0)
+		for i in maxi(0, n0 - n):
 			out.append(t)
-	for i in maxi(0, 8 - cur.get(RemorseGame.PAWN, 0) - promoted):
+	for i in maxi(0, start_counts[color].get(RemorseGame.PAWN, 0) - cur.get(RemorseGame.PAWN, 0) - promoted):
 		out.append(RemorseGame.PAWN)
 	return out
 
@@ -608,7 +668,7 @@ func _commit(m: Dictionary, promo := RemorseGame.QUEEN) -> void:
 	for s in 64:
 		var p = game.piece_at(s)
 		if p != null:
-			before[p.id] = {"sq": s, "type": p.type, "color": p.color, "guilty": p.guilty}
+			before[p.id] = {"id": p.id, "sq": s, "type": p.type, "color": p.color, "guilty": p.guilty}
 	var mover = game.piece_at(m.from)
 	game.make_move(m, promo)
 	promo_pending = {}
@@ -656,6 +716,9 @@ func _land() -> void:
 			"vel": Vector2(dir * randf_range(80, 160), randf_range(-260, -200)), "rot": 0.0,
 			"rv": dir * randf_range(8, 14), "t": 0.0})
 		_dust(gp + Vector2(0, 14), 12, [UI.CREAM, UI.RED, UI.MAGENTA, UI.GOLD])
+		if run_mode and unit_of.has(g.id):
+			get_tree().create_timer(0.3).timeout.connect(
+				_popup.bind("%s caiu..." % unit_of[g.id].name, gp - Vector2(0, 14), Color("#d9b8c0")))
 	if not fx.ghosts.is_empty():
 		_kick(5.0)
 		_hitstop(0.07)
@@ -721,10 +784,18 @@ func _open_pause() -> void:
 	var vb := UI.overlay(self, "Pausa", 220)
 	pause_layer = vb.get_meta("overlay")
 	vb.add_child(UI.button("Continuar", _close_pause))
-	vb.add_child(UI.button("Reiniciar partida", func(): _restart(); _close_pause()))
+	if not run_mode:
+		vb.add_child(UI.button("Reiniciar partida", func(): _restart(); _close_pause()))
 	vb.add_child(UI.button("Como jogar", func(): Tutorial.open(pause_layer)))
 	vb.add_child(UI.button("Configurações", func(): Panels.open_settings(pause_layer)))
-	vb.add_child(UI.button("Menu principal", func(): Fx.change_scene(MENU_SCENE)))
+	if run_mode:
+		var retreat := UI.button("Bater em retirada", func():
+			Run.end_battle("draw", _survivors())
+			Fx.change_scene(RUN_SCENE))
+		retreat.tooltip_text = "Volta ao mapa sem recompensa. Quem caiu não volta."
+		vb.add_child(retreat)
+	else:
+		vb.add_child(UI.button("Menu principal", func(): Fx.change_scene(MENU_SCENE)))
 
 
 func _close_pause() -> void:
@@ -740,6 +811,9 @@ func _open_end() -> void:
 	var title := "Xeque-mate!" if game.result.begins_with("Xeque") else "Empate"
 	if ai_color >= 0 and game.result.begins_with("Xeque"):
 		title = "Você perdeu..." if game.turn != ai_color else "Você venceu!"
+	if run_mode:
+		_open_run_end()
+		return
 	var vb := UI.overlay(self, title, 240)
 	end_layer = vb.get_meta("overlay")
 	var msg := UI.label(game.result.trim_prefix("Xeque-mate! "))
@@ -749,6 +823,40 @@ func _open_end() -> void:
 	vb.add_child(UI.button("Jogar de novo", func(): _close_end(); _restart()))
 	vb.add_child(UI.button("Ver tabuleiro", _close_end))
 	vb.add_child(UI.button("Menu principal", func(): Fx.change_scene(MENU_SCENE)))
+
+
+func _open_run_end() -> void:
+	var won := game.result.begins_with("Xeque") or game.result.begins_with("Debandada")
+	var outcome := "draw"
+	if won:
+		outcome = "win" if game.turn == ai_color else "loss"
+	var fallen: Array = []
+	var alive := {}
+	for s in _survivors():
+		alive[s.uid] = true
+	for id in unit_of:
+		if not alive.has(unit_of[id].uid):
+			fallen.append(unit_of[id].name)
+	Run.end_battle(outcome, _survivors())
+	var title: String = {"win": "Vitória!", "loss": "Derrota...", "draw": "Empate"}[outcome]
+	var vb := UI.overlay(self, title, 300)
+	end_layer = vb.get_meta("overlay")
+	var lines := game.result
+	if outcome == "loss":
+		lines = "O Rei caiu. A campanha termina aqui."
+	elif outcome == "draw":
+		lines = "Ninguém venceu. Vocês recuam para o acampamento."
+	var msg := UI.label(lines)
+	msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	msg.autowrap_mode = TextServer.AUTOWRAP_WORD
+	msg.custom_minimum_size.x = 280
+	vb.add_child(msg)
+	var fl := UI.label("Ninguém caiu." if fallen.is_empty() else "Caíram: " + ", ".join(fallen), UI.FS_TEXT, UI.C_DIM)
+	fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	fl.custom_minimum_size.x = 280
+	vb.add_child(fl)
+	vb.add_child(UI.button("Continuar", func(): Fx.change_scene(RUN_SCENE)))
 
 
 func _close_end() -> void:

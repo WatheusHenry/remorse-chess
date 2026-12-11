@@ -9,6 +9,14 @@ Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogame
 2. **F5** para jogar (dois jogadores no mesmo PC).
 
 ## Telas e controles
+- **Campanha (roguelike, etapa 1):** atravesse o mapa do *Ato I - A Fronteira* até o chefe (General Cinzento).
+  - Você começa com Rei, o bispo **Abade**, Cavalo, Torre e 3 peões, cada soldado com nome (passe o mouse para ver).
+  - **Morte permanente:** quem é capturado sai da campanha. **A culpa continua** de uma batalha para a outra; peão promovido continua promovido.
+  - Batalhas: escaramuças (peão no mapa), tropas de elite (cavalo) e o chefe (rei vermelho). Vence quem der xeque-mate **ou** deixar o inimigo só com o rei (debandada).
+  - Depois de cada vitória, escolha 1 de 3 voluntários para recrutar (até 15 peças). Na pausa dá para **bater em retirada**: volta ao mapa sem recompensa.
+  - Se o seu rei cai, a campanha acaba. A campanha é salva sozinha (`user://run.save`) e pode ser continuada pelo menu.
+  - Código: `scripts/run.gd` (estado, mapa, exércitos, save), `scripts/run_map.gd` (tela do mapa), modo campanha em `scripts/game.gd`.
+- **Partida livre:** a partida normal de antes.
 - **Menu principal:** Jogar, Como jogar, Configurações, Sair.
 - **Novo jogo:** contra o computador (Fácil, Médio ou Difícil; jogar de brancas, pretas ou sorteio) ou 2 jogadores no mesmo PC. A última escolha fica salva.
 - **Primeira partida:** abre um tutorial de 5 passos com cenas animadas (mover, culpa, absolvição, bispos, xeque-mate). Ele também aparece em "Como jogar".

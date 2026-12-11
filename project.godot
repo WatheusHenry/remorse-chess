@@ -13,6 +13,7 @@ Settings="*res://scripts/settings.gd"
 Sfx="*res://scripts/sfx.gd"
 Music="*res://scripts/music.gd"
 Fx="*res://scripts/fx.gd"
+Run="*res://scripts/run.gd"
 
 [display]
 

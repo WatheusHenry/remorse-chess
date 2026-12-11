@@ -20,6 +20,8 @@ const KING := 6
 ## Consequência do false: a peça que captura fica culpada na hora, então um lance de
 ## captura nunca dá xeque com a própria peça (só xeque descoberto).
 var guilty_give_check := false
+## Campanha: quem fica só com o rei perde na hora ("debandada").
+var rout_wins := false
 
 const LETTER := {PAWN: "", KNIGHT: "N", BISHOP: "B", ROOK: "R", QUEEN: "Q", KING: "K"}
 const NAME_PT := {PAWN: "Peão", KNIGHT: "Cavalo", BISHOP: "Bispo", ROOK: "Torre", QUEEN: "Dama", KING: "Rei"}
@@ -441,6 +443,9 @@ func make_move(m: Dictionary, promo_type := QUEEN, quick := false) -> void:
 	elif opp_moves.is_empty():
 		result = "Afogamento (stalemate). Empate."
 		effects.append("draw")
+	if result == "" and rout_wins and only_king(turn):
+		result = "Debandada! %s vencem." % COLOR_PT[color]
+		effects.append("mate")
 	move_log.append(note)
 
 
@@ -505,6 +510,13 @@ func _notation(m: Dictionary, p: Dictionary, captured, promo_type: int) -> Strin
 
 # ---------------------------------------------------------------- desfazer
 
+func only_king(color: int) -> bool:
+	for p in board:
+		if p != null and p.color == color and p.type != KING:
+			return false
+	return true
+
+
 ## Cópia independente do estado (para a IA pensar em outra thread).
 func clone() -> RemorseGame:
 	var g := RemorseGame.new()
@@ -516,6 +528,7 @@ func clone() -> RemorseGame:
 	g.pending = pending.duplicate(true)
 	g.result = result
 	g.guilty_give_check = guilty_give_check
+	g.rout_wins = rout_wins
 	g.last_move = last_move.duplicate()
 	return g
 

@@ -2,6 +2,7 @@ extends Control
 ## Menu principal: título ondulando, redemoinho de peças em volta e botões-tecla.
 
 const GAME_SCENE := "res://scenes/game.tscn"
+const RUN_SCENE := "res://scenes/run_map.tscn"
 const TEX_PIECES := preload("res://assets/sprites/pieces.png")
 const TEX_ICONS := preload("res://assets/sprites/icons.png")
 const TITLE := "REMORSE"
@@ -28,11 +29,11 @@ func _ready() -> void:
 			"spin": randf_range(-0.6, 0.6)})
 
 	buttons = VBoxContainer.new()
-	buttons.position = Vector2(230, 168)
+	buttons.position = Vector2(230, 166)
 	buttons.size = Vector2(180, 0)
-	buttons.add_theme_constant_override("separation", 7)
+	buttons.add_theme_constant_override("separation", 4)
 	add_child(buttons)
-	var list := [["Jogar", _on_play], ["Como jogar", func(): Tutorial.open(self)],
+	var list := [["Campanha", _on_campaign], ["Partida livre", _on_play], ["Como jogar", func(): Tutorial.open(self)],
 		["Configurações", func(): Panels.open_settings(self)], ["Sair", func(): get_tree().quit()]]
 	for i in list.size():
 		var b := UI.button(list[i][0], list[i][1], 180)
@@ -44,8 +45,31 @@ func _ready() -> void:
 		tw.tween_property(b, "modulate:a", 1.0, 0.15)
 
 
+func _on_campaign() -> void:
+	if not Run.has_save():
+		Run.new_run()
+		Fx.change_scene(RUN_SCENE)
+		return
+	var vb := UI.overlay(self, "Campanha", 280)
+	var layer: Control = vb.get_meta("overlay")
+	vb.add_child(UI.button("Continuar", func():
+		if Run.load_save():
+			Fx.change_scene(RUN_SCENE)))
+	vb.add_child(UI.button("Nova campanha", func():
+		layer.queue_free()
+		var cv := UI.overlay(self, "Começar de novo?", 280)
+		var cl: Control = cv.get_meta("overlay")
+		var warn := UI.label("A campanha salva será perdida.", UI.FS_TEXT, UI.C_DIM)
+		warn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cv.add_child(warn)
+		cv.add_child(UI.button("Sim, nova campanha", func(): Run.new_run(); Fx.change_scene(RUN_SCENE)))
+		cv.add_child(UI.button("Voltar", func(): cl.queue_free()))))
+	vb.add_child(UI.button("Voltar", func(): layer.queue_free()))
+
+
 func _on_play() -> void:
-	var vb := UI.overlay(self, "Novo jogo", 330)
+	Run.data = {}   # partida livre: nada da campanha (o save continua no disco)
+	var vb := UI.overlay(self, "Partida livre", 330)
 	var layer: Control = vb.get_meta("overlay")
 	vb.add_child(UI.label("Adversário", UI.FS_TEXT, UI.C_DIM))
 	var ai_box := VBoxContainer.new()
@@ -154,8 +178,8 @@ func _draw() -> void:
 	for d in drops:
 		draw_rect(Rect2(d.pos.round(), Vector2(2, 3)), Color("#9ad6ff", 1.0 - d.t / 0.6))
 
-	UI.outlined(self, Vector2(0, 352), "v0.5  -  Esc pausa  |  M som  |  F11 tela cheia", UI.FS_SMALL, UI.ROSE_L,
-		640, HORIZONTAL_ALIGNMENT_CENTER, 3)
+	UI.outlined(self, Vector2(0, 352), "v0.6   Esc pausa  |  M som  |  F11 tela cheia", UI.FS_SMALL, UI.ROSE_L,
+		630, HORIZONTAL_ALIGNMENT_RIGHT, 3)
 
 
 func _deco(pos: Vector2, type: int, color: int, guilty: bool, bob: float, rot: float) -> void:
