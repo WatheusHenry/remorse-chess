@@ -18,7 +18,11 @@ Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogame
     *Sem Remorso* (as peças dele nunca ficam culpadas), *Peso na Consciência* (suas 3 peças mais fortes começam culpadas),
     *Terror* (quando ele captura, suas peças vizinhas ficam culpadas), *Reforços* (um peão novo a cada 5 lances dele) e
     *Excomunhão* (seus bispos não absolvem). Poderes ficam em `Run.BOSS_POWERS`; as regras em `remorse_game.gd` (`guilt_immune`, `terror`, `no_absolve`).
-  - Depois de cada vitória, escolha 1 de 3 voluntários para recrutar (até 15 peças). Na pausa dá para **bater em retirada**: volta ao mapa sem recompensa.
+  - Depois de cada vitória você ganha **ouro** (4-6; elite 8-10) e escolhe 1 de 3 voluntários para recrutar (até 15 peças). Na pausa dá para **bater em retirada**: volta ao mapa sem recompensa.
+  - **Paradas no caminho** (nós sem batalha):
+    - **Capela:** reza e absolve todo o exército. Sempre há uma na última camada antes do chefe.
+    - **Mercado:** 3 peças à venda (peão 3, cavalo 6, bispo 7, torre 9, dama 15 de ouro) e **indulgência** (3 de ouro: absolve a peça culpada mais forte).
+    - **Cemitério:** traz de volta 1 peça caída, mas ela volta **culpada**.
   - Se o seu rei cai, a campanha acaba. A campanha é salva sozinha (`user://run.save`) e pode ser continuada pelo menu.
   - Código: `scripts/run.gd` (estado, mapa, exércitos, save), `scripts/run_map.gd` (tela do mapa), modo campanha em `scripts/game.gd`.
 - **Partida livre:** a partida normal de antes.

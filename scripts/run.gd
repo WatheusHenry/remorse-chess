@@ -35,6 +35,12 @@ const BOSS_POWERS := {
 }
 const REINFORCE_EVERY := 5
 
+## Paradas no caminho (nós sem batalha)
+const STOPS := ["chapel", "shop", "grave"]
+const PRICE := {P: 3, N: 6, B: 7, R: 9, Q: 15}
+const INDULGENCE := 3       ## preço para absolver uma peça no mercado
+const START_GOLD := 4
+
 ## Estado (Dictionary para salvar fácil com store_var)
 var data := {}
 
@@ -58,6 +64,12 @@ func load_save() -> bool:
 	var boss: Dictionary = data.map[-1][0]
 	if not boss.has("power"):   # save antigo, de antes dos poderes
 		boss.power = BOSS_POWERS.keys().pick_random()
+	if not data.has("gold"):    # save antigo, de antes do mercado
+		data.gold = START_GOLD
+		data.visit = []
+	for k in data.fallen.size():   # caídos antigos eram só nomes
+		if typeof(data.fallen[k]) == TYPE_STRING:
+			data.fallen[k] = {"uid": -1, "name": data.fallen[k], "type": P, "guilty": false}
 	for layer in data.map:      # save antigo, de antes do mapa vertical
 		for i in layer.size():
 			if not layer[i].has("x"):
@@ -87,7 +99,8 @@ func new_run() -> void:
 	rng.randomize()
 	data = {"seed": rng.seed, "pos": [-1, 0], "map": [], "army": [], "next_uid": 1,
 		"names": NAMES.duplicate(), "fallen": [], "wins": 0, "reward": [], "battle": [],
-		"intro": true, "outcome": "", "last_report": {}}
+		"intro": true, "outcome": "", "last_report": {},
+		"gold": START_GOLD, "visit": []}
 	data.names.shuffle()
 	_add_unit(K, "Rei")
 	_add_unit(B, "Abade")
@@ -117,10 +130,27 @@ func _gen_map(rng: RandomNumberGenerator) -> void:
 			var kind := "battle"
 			if layer >= 2 and (rng.randf() < 0.28 or (n == 1 and rng.randf() < 0.6)):
 				kind = "elite"
+			elif layer >= 1 and n > 1 and rng.randf() < 0.32:
+				kind = _roll_stop(rng, layer)
 			# posição orgânica: espalhado na largura, com um pouco de ruído
 			var x := (i + 0.5) / n + rng.randf_range(-0.22, 0.22) / n
 			nodes.append({"kind": kind, "done": false, "links": [], "x": clampf(x, 0.08, 0.92),
 				"dy": rng.randf_range(-7, 7), "enemy": _gen_enemy(rng, layer, kind), "ai": _ai_for(layer, kind)})
+		# toda camada larga tem pelo menos uma batalha (o ouro vem delas)
+		var fights := nodes.filter(func(nd): return nd.kind in ["battle", "elite"])
+		if fights.is_empty():
+			nodes[0].kind = "battle"
+		# antes do chefe sempre há uma capela no caminho
+		if layer == LAYERS - 1:
+			nodes[rng.randi() % n].kind = "chapel"
+			if nodes.filter(func(nd): return nd.kind in ["battle", "elite"]).is_empty():
+				nodes[0 if nodes[0].kind != "chapel" else 1].kind = "battle"
+		for nd in nodes:
+			if nd.kind in STOPS:
+				nd.enemy = []
+				nd.ai = 0
+			if nd.kind == "shop":
+				nd.stock = _roll_stock(rng, layer)
 		map.append(nodes)
 	map.append([{"kind": "boss", "done": false, "links": [], "x": 0.5, "dy": 0.0,
 		"enemy": [Q, R, R, B, N, P, P, P, P, P, P], "ai": 1,
@@ -148,6 +178,22 @@ func _gen_map(rng: RandomNumberGenerator) -> void:
 						best = i
 				a[best].links.append(j)
 	data.map = map
+
+
+func _roll_stop(rng: RandomNumberGenerator, layer: int) -> String:
+	var pool := ["chapel", "shop", "shop"]
+	if layer >= 2:
+		pool.append_array(["grave", "grave"])
+	return pool[rng.randi() % pool.size()]
+
+
+func _roll_stock(rng: RandomNumberGenerator, layer: int) -> Array:
+	var pool := [P, P, N, N, B, B, R] if layer < 5 else [P, N, B, B, R, R, Q]
+	var out: Array = []
+	for i in 3:
+		out.append(pool[rng.randi() % pool.size()])
+	out.sort_custom(func(a, b): return VALUE[a] < VALUE[b])
+	return out
 
 
 func _ai_for(layer: int, kind: String) -> int:
@@ -188,6 +234,87 @@ func start_battle(layer: int, i: int) -> void:
 	save()
 
 
+func is_stop(layer: int, i: int) -> bool:
+	return data.map[layer][i].kind in STOPS
+
+
+## Entra numa parada (capela, mercado, cemitério). Fica em data.visit até sair.
+func visit(layer: int, i: int) -> void:
+	data.map[layer][i].done = true
+	data.pos = [layer, i]
+	data.visit = [layer, i]
+	save()
+
+
+func visit_node() -> Dictionary:
+	if data.get("visit", []).is_empty():
+		return {}
+	return data.map[data.visit[0]][data.visit[1]]
+
+
+func leave_visit() -> void:
+	data.visit = []
+	save()
+
+
+func army_full() -> bool:
+	return data.army.size() - 1 >= MAX_ARMY
+
+
+## Capela: absolve todo mundo. Devolve quantos estavam culpados.
+func pray() -> int:
+	var n := 0
+	for u in data.army:
+		if u.guilty:
+			u.guilty = false
+			n += 1
+	save()
+	return n
+
+
+func guilty_units() -> Array:
+	return data.army.filter(func(u): return u.guilty)
+
+
+## Mercado: compra o item k do estoque. Devolve true se deu certo.
+func buy(k: int) -> bool:
+	var node := visit_node()
+	var t: int = node.stock[k]
+	if data.gold < PRICE[t] or army_full():
+		return false
+	data.gold -= PRICE[t]
+	node.stock.remove_at(k)
+	_add_unit(t)
+	save()
+	return true
+
+
+## Mercado: indulgência absolve a peça culpada mais valiosa.
+func buy_indulgence() -> String:
+	var g := guilty_units()
+	if g.is_empty() or data.gold < INDULGENCE:
+		return ""
+	g.sort_custom(func(a, b): return VALUE.get(a.type, 0) > VALUE.get(b.type, 0))
+	data.gold -= INDULGENCE
+	g[0].guilty = false
+	save()
+	return g[0].name
+
+
+## Cemitério: traz de volta o caído k. Volta culpado: viu demais do outro lado.
+func resurrect(k: int) -> String:
+	if army_full() or k < 0 or k >= data.fallen.size():
+		return ""
+	var u: Dictionary = data.fallen[k]
+	data.fallen.remove_at(k)
+	u.uid = data.next_uid
+	data.next_uid += 1
+	u.guilty = true
+	data.army.append(u)
+	save()
+	return u.name
+
+
 func battle_node() -> Dictionary:
 	if data.is_empty() or data.battle.is_empty():
 		return {}
@@ -200,6 +327,7 @@ func end_battle(outcome: String, survivors: Array) -> void:
 	for s in survivors:
 		alive[s.uid] = s
 	var fallen: Array = []
+	var fallen_units: Array = []
 	var kept: Array = []
 	for u in data.army:
 		if alive.has(u.uid):
@@ -208,9 +336,10 @@ func end_battle(outcome: String, survivors: Array) -> void:
 			kept.append(u)
 		else:
 			fallen.append(u.name)
+			fallen_units.append(u)
 	data.army = kept
-	data.fallen.append_array(fallen)
-	data.last_report = {"outcome": outcome, "fallen": fallen}
+	data.fallen.append_array(fallen_units)
+	data.last_report = {"outcome": outcome, "fallen": fallen, "gold": 0}
 	var node := battle_node()
 	if outcome == "loss":
 		data.outcome = "loss"
@@ -227,6 +356,9 @@ func end_battle(outcome: String, survivors: Array) -> void:
 		data.outcome = "act_won"
 	elif outcome == "win":
 		data.wins += 1
+		var g := (8 if node.kind == "elite" else 4) + randi() % 3
+		data.gold += g
+		data.last_report.gold = g
 		data.reward = _roll_reward(node.kind)
 	save()
 

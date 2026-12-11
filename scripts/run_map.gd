@@ -12,6 +12,27 @@ const VIEW := Rect2(150, 44, 340, 312)    ## janela do mapa (o resto fica cortad
 const ROW_H := 62.0                       ## distância vertical entre camadas
 const NODE := 36
 
+## Ícones das paradas, em pixel art (2x). # contorno, y ouro, c creme, d creme escuro,
+## g pedra, k vinho, r rosa.
+const STOP_ICON := {
+	"chapel": ["....####....", "....#yy#....", "..###yy###..", "..#yyyyyy#..", "..###yy###..",
+		"....#yy#....", "...##yy##...", "..#cccccc#..", ".#cccccccc#.", "#cccccccccc#",
+		"#ccc####ccc#", "#ccc#kk#ccc#", "#ccc#kk#ccc#", "############"],
+	"shop": ["..##....##..", "..#c#..#c#..", "...#c##c#...", "....#cc#....", "...######...",
+		"..#cccccc#..", ".#cccyyccc#.", "#cccyyyyccc#", "#cccyyyyccc#", ".#cccyyccc#.",
+		".#cccccccc#.", "..########.."],
+	"grave": ["...######...", "..#gggggg#..", ".#gggkkggg#.", ".#ggkkkkgg#.", ".#gggkkggg#.",
+		".#gggkkggg#.", ".#gggggggg#.", ".#gggggggg#.", ".#gggggggg#.", "############",
+		"#rrrrrrrrrr#", "############"],
+}
+const ICON_COLORS := {"#": UI.INK, "y": UI.GOLD, "c": UI.CREAM, "d": UI.CREAM_D,
+	"g": Color("#b9a6ae"), "k": UI.WINE, "r": UI.ROSE_D}
+const STOP_TEXT := {
+	"chapel": "Uma capela de pedra à beira da estrada. O padre não pergunta o que vocês fizeram.",
+	"shop": "Um mascate montou banca no meio da trilha. Aceita ouro e não faz perguntas.",
+	"grave": "Um cemitério de campanha. A terra ainda está fofa. O Abade conhece as palavras certas...",
+}
+
 var anim_t := 0.0
 var hovered := []          ## [camada, i] sob o mouse
 var hovered_unit := -1
@@ -81,6 +102,8 @@ func _check_overlays() -> void:
 		_act_won()
 	elif not d.reward.is_empty():
 		_reward()
+	elif not Run.visit_node().is_empty():
+		_visit()
 
 
 func _story(title: String, text: String, button: String, on_close: Callable) -> void:
@@ -110,6 +133,10 @@ func _fallen_text() -> String:
 func _reward() -> void:
 	var vb := UI.overlay(self, "Vitória!", 330)
 	layer_overlay = vb.get_meta("overlay")
+	var gold: int = Run.data.last_report.get("gold", 0)
+	var gl := UI.label("+%d de ouro (total %d)" % [gold, Run.data.gold], UI.FS_UI, UI.GOLD)
+	gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(gl)
 	var l := UI.label(_fallen_text(), UI.FS_UI, UI.C_DIM)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD
 	l.custom_minimum_size.x = 310
@@ -136,6 +163,114 @@ func _reward() -> void:
 		b.disabled = full
 		row.add_child(b)
 	vb.add_child(UI.button("Seguir sem recrutar", close.bind(0)))
+
+
+func _close_overlay() -> void:
+	if layer_overlay != null:
+		layer_overlay.queue_free()
+		layer_overlay = null
+
+
+func _icon_for(t: int) -> AtlasTexture:
+	var icon := AtlasTexture.new()
+	icon.atlas = TEX_PIECES
+	icon.region = Rect2((t - 1) * 32, 0, 32, 32)
+	return icon
+
+
+func _wrap_label(text: String, color := UI.CREAM, width := 300) -> Label:
+	var l := UI.label(text, UI.FS_UI, color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	l.custom_minimum_size.x = width
+	return l
+
+
+## Parada no caminho. Reabre a si mesma depois de cada ação, com msg de resultado.
+func _visit(msg := "") -> void:
+	_close_overlay()
+	var node := Run.visit_node()
+	var kind: String = node.kind
+	var vb := UI.overlay(self, _kind_info(kind)[1], 330)
+	layer_overlay = vb.get_meta("overlay")
+	vb.add_child(_wrap_label(STOP_TEXT[kind], UI.C_DIM, 310))
+	var again := func(m: String): _visit(m)
+	match kind:
+		"chapel":
+			var g := Run.guilty_units().size()
+			if not node.get("used", false):
+				vb.add_child(_wrap_label("%d peças carregam culpa." % g if g > 0 else "Ninguém está culpado agora."))
+				var b := UI.button("Rezar (absolver todos)", func():
+					var n := Run.pray()
+					node.used = true
+					Run.save()
+					Sfx.play("absolved")
+					again.call("Vocês rezaram juntos. %d peças foram absolvidas." % n if n > 0 else "Vocês acendem uma vela e seguem em paz."))
+				vb.add_child(b)
+		"shop":
+			var gl := UI.label("Seu ouro: %d" % Run.data.gold, UI.FS_UI, UI.GOLD)
+			vb.add_child(gl)
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			vb.add_child(row)
+			for k in node.stock.size():
+				var t: int = node.stock[k]
+				var b := UI.button("%s\n%d ouro" % [RemorseGame.NAME_PT[t], Run.PRICE[t]], func():
+					if Run.buy(k):
+						Sfx.play("promote")
+						again.call("Um novo %s se juntou ao exército." % RemorseGame.NAME_PT[t].to_lower()))
+				b.icon = _icon_for(t)
+				b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				b.disabled = Run.data.gold < Run.PRICE[t] or Run.army_full()
+				row.add_child(b)
+			if node.stock.is_empty():
+				vb.add_child(UI.label("Banca vazia.", UI.FS_UI, UI.C_DIM))
+			var ind := UI.button("Indulgência: absolve 1 peça (%d ouro)" % Run.INDULGENCE, func():
+				var nm := Run.buy_indulgence()
+				if nm != "":
+					Sfx.play("absolved")
+					again.call("%s comprou o perdão e está leve de novo." % nm))
+			ind.disabled = Run.data.gold < Run.INDULGENCE or Run.guilty_units().is_empty()
+			vb.add_child(ind)
+		"grave":
+			var fallen: Array = Run.data.fallen
+			if node.get("used", false):
+				pass
+			elif fallen.is_empty():
+				vb.add_child(_wrap_label("Nenhum dos seus está enterrado aqui. Ainda."))
+			else:
+				vb.add_child(_wrap_label("Escolha um caído para trazer de volta. Ele volta culpado: viu demais do outro lado."))
+				var grid := GridContainer.new()
+				grid.columns = 4
+				grid.add_theme_constant_override("h_separation", 6)
+				grid.add_theme_constant_override("v_separation", 6)
+				vb.add_child(grid)
+				var start := maxi(0, fallen.size() - 8)   # os 8 mais recentes
+				for k in range(fallen.size() - 1, start - 1, -1):
+					var u: Dictionary = fallen[k]
+					var b := UI.button(u.name, func():
+						var nm := Run.resurrect(k)
+						if nm != "":
+							node.used = true
+							Run.save()
+							Sfx.play("guilt")
+							again.call("%s se levanta da terra. Está culpado, mas está aqui." % nm))
+					b.icon = _icon_for(u.type)
+					b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+					b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+					b.custom_minimum_size.x = 70
+					b.disabled = Run.army_full()
+					grid.add_child(b)
+				if Run.army_full():
+					vb.add_child(UI.label("Exército cheio.", UI.FS_UI, UI.C_DIM))
+	if msg != "":
+		vb.add_child(_wrap_label(msg, UI.GOLD))
+	vb.add_child(UI.button("Seguir viagem", func():
+		Run.leave_visit()
+		_close_overlay()
+		scroll_target = _focus_scroll()
+		_check_overlays()))
 
 
 func _game_over() -> void:
@@ -235,8 +370,13 @@ func _gui_input(event: InputEvent) -> void:
 		if drag_moved > 6.0:
 			return   # foi arrasto, não clique
 		if not hovered.is_empty() and Run.reachable(hovered[0], hovered[1]):
-			Run.start_battle(hovered[0], hovered[1])
-			Fx.change_scene(GAME_SCENE)
+			if Run.is_stop(hovered[0], hovered[1]):
+				Run.visit(hovered[0], hovered[1])
+				hovered = []
+				_visit()
+			else:
+				Run.start_battle(hovered[0], hovered[1])
+				Fx.change_scene(GAME_SCENE)
 		elif not hovered.is_empty():
 			Sfx.play("blocked")
 
@@ -253,7 +393,22 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _kind_info(kind: String) -> Array:
 	return {"battle": [RemorseGame.PAWN, "Escaramuça"], "elite": [RemorseGame.KNIGHT, "Tropa de elite"],
-		"boss": [RemorseGame.KING, Run.BOSS_NAME]}[kind]
+		"boss": [RemorseGame.KING, Run.BOSS_NAME], "chapel": [0, "Capela"], "shop": [0, "Mercado"],
+		"grave": [0, "Cemitério"]}[kind]
+
+
+## Desenha o ícone de uma parada centrado em c, com pixels de tamanho px.
+func _draw_stop_icon(ci: CanvasItem, kind: String, c: Vector2, px: float, shade := Color.WHITE) -> void:
+	var rows: Array = STOP_ICON[kind]
+	var w: float = rows[0].length() * px
+	var h: float = rows.size() * px
+	var o := (c - Vector2(w, h) / 2.0).round()
+	for y in rows.size():
+		var row: String = rows[y]
+		for x in row.length():
+			var ch := row[x]
+			if ch != ".":
+				ci.draw_rect(Rect2(o + Vector2(x, y) * px, Vector2(px, px)), ICON_COLORS[ch] * shade)
 
 
 ## Desenho da trilha, dentro da janela recortada (_view).
@@ -314,9 +469,12 @@ func _draw_map() -> void:
 			var info := _kind_info(node.kind)
 			var sc := 2.0 if node.kind == "boss" else 1.0
 			var shade := Color(0.6, 0.5, 0.55) if node.done else Color.WHITE
-			v.draw_set_transform(r.get_center() - Vector2(16, 18) * sc, 0.0, Vector2(sc, sc))
-			v.draw_texture_rect_region(TEX_PIECES, Rect2(0, 0, 32, 32), Rect2((info[0] - 1) * 32, 32, 32, 32), shade)
-			v.draw_set_transform_matrix(Transform2D.IDENTITY)
+			if node.kind in Run.STOPS:
+				_draw_stop_icon(v, node.kind, r.get_center() - Vector2(0, 2), 2.0, shade)
+			else:
+				v.draw_set_transform(r.get_center() - Vector2(16, 18) * sc, 0.0, Vector2(sc, sc))
+				v.draw_texture_rect_region(TEX_PIECES, Rect2(0, 0, 32, 32), Rect2((info[0] - 1) * 32, 32, 32, 32), shade)
+				v.draw_set_transform_matrix(Transform2D.IDENTITY)
 			if can:
 				UI.pixel_frame(v, r.grow(3), Color(UI.GOLD, 0.4 + 0.6 * pulse), 2)
 			if here:
@@ -381,7 +539,7 @@ func _draw() -> void:
 	for u in d.army:
 		if u.guilty:
 			guilty += 1
-	for line in [["vitórias", str(d.wins)], ["caídos", str(d.fallen.size())], ["culpados", str(guilty)]]:
+	for line in [["ouro", str(d.gold)], ["vitórias", str(d.wins)], ["caídos", str(d.fallen.size())], ["culpados", str(guilty)]]:
 		draw_string(f, Vector2(x0, y), line[0], HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_UI, UI.ROSE_L)
 		UI.outlined(self, Vector2(x0, y), line[1], UI.FS_UI, UI.CREAM, INFO_BOX.size.x - 20, HORIZONTAL_ALIGNMENT_RIGHT, 4)
 		y += 18
@@ -400,17 +558,22 @@ func _draw() -> void:
 	y += 24
 	draw_multiline_string(f, Vector2(x0, y), pw[1], HORIZONTAL_ALIGNMENT_LEFT, INFO_BOX.size.x - 20, UI.FS_SMALL,
 		-1, UI.CREAM)
-	# legenda
-	var ly := INFO_BOX.end.y - 70
-	draw_rect(Rect2(x0, ly - 6, INFO_BOX.size.x - 20, 1), UI.WINE)
-	for k in ["battle", "elite", "boss"]:
-		var info := _kind_info(k)
-		draw_set_transform(Vector2(x0, ly - 2), 0.0, Vector2(0.5, 0.5))
-		draw_texture_rect_region(TEX_PIECES, Rect2(0, 0, 32, 32), Rect2((info[0] - 1) * 32, 32, 32, 32))
-		draw_set_transform_matrix(Transform2D.IDENTITY)
-		draw_string(f, Vector2(x0 + 20, ly + 11), info[1] if k != "boss" else "Chefe", HORIZONTAL_ALIGNMENT_LEFT,
+	# legenda em duas colunas
+	var ly0 := INFO_BOX.end.y - 62
+	draw_rect(Rect2(x0, ly0 - 6, INFO_BOX.size.x - 20, 1), UI.WINE)
+	var names := {"battle": "Luta", "elite": "Elite", "boss": "Chefe"}
+	var keys := ["battle", "elite", "boss", "chapel", "shop", "grave"]
+	for n in keys.size():
+		var k: String = keys[n]
+		var lp := Vector2(x0 + (n / 3) * 58, ly0 + (n % 3) * 18)
+		if k in Run.STOPS:
+			_draw_stop_icon(self, k, lp + Vector2(8, 8), 1.0)
+		else:
+			draw_set_transform(lp - Vector2(0, 2), 0.0, Vector2(0.5, 0.5))
+			draw_texture_rect_region(TEX_PIECES, Rect2(0, 0, 32, 32), Rect2((_kind_info(k)[0] - 1) * 32, 32, 32, 32))
+			draw_set_transform_matrix(Transform2D.IDENTITY)
+		draw_string(f, lp + Vector2(18, 13), names.get(k, _kind_info(k)[1]), HORIZONTAL_ALIGNMENT_LEFT,
 			-1, UI.FS_UI, UI.CREAM)
-		ly += 20
 
 
 
@@ -428,6 +591,9 @@ func _draw_tips() -> void:
 		var tip := "%s  -  %d peças inimigas" % [title, node.enemy.size()]
 		if node.kind == "boss":
 			tip = "%s  -  poder: %s" % [title, Run.boss_power()[0]]
+		elif node.kind in Run.STOPS:
+			tip = {"chapel": "Capela  -  absolve todo o exército", "shop": "Mercado  -  gaste seu ouro",
+				"grave": "Cemitério  -  traga um caído de volta"}[node.kind]
 		if node.done:
 			tip = title + "  (vencida)"
 		var r := _node_rect(hovered[0], hovered[1])
