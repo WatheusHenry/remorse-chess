@@ -64,8 +64,8 @@ itch.io > seu perfil > **Upload new project**. Campos:
 
 ### Visual da página (Edit theme)
 Na página do jogo, clique em **Edit theme** (barra no topo, depois de salvar o projeto):
-- **Banner**: envie `docs/itch/banner.png` (960 px, a largura da coluna do itch). Ele já tem o logo;
-  se o nome continuar aparecendo em texto embaixo, esconda o título nas opções do tema.
+- **Banner**: envie `docs/itch/banner.png` (960 px, a largura da coluna do itch). Ele já tem o logo, e
+  com banner o itch deixa de mostrar o título em texto.
 - **Background**: envie `docs/itch/fundo.png`, sem repetir e centralizado no topo
   (as bordas e o pé da imagem terminam em `#1a0d14`, a mesma cor do fundo, então não aparece emenda).
   Em telas de 1366 px aparecem os castelos, as luas e as peças das bordas; nas largas, o resto.

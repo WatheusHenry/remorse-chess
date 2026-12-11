@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Gera o logo da tela de início: assets/sprites/logo.png
 
-Uso: python3 tools/gen_logo.py   (precisa de Pillow)
+Uso: python3 tools/gen_logo.py                 (precisa de Pillow)
+     python3 tools/gen_logo.py "SEU NOME" saida.png [escala]
+                                    qualquer texto (A-Z, 0-9, espaço, - e .) no mesmo estilo;
+                                    "PARTE1|PARTE2" pinta a segunda parte em creme (bom para
+                                    nomes colados, como WATHEUS|HENRY)
 
 As letras são desenhadas numa grade (1 célula = SCALE pixels de tela), com degradê
 em faixas, luz na borda de cima, volume para baixo (extrusão) e contorno grosso,
@@ -55,8 +59,49 @@ LETTERS = {
           "#####."],
 }
 
+# o resto do alfabeto, no mesmo traço duplo (para nomes: tools/gen_itch_art usa no perfil)
+_MORE = {
+    "A": [".####.", "##..##", "##..##", "######", "##..##", "##..##", "##..##"],
+    "B": ["#####.", "##..##", "##..##", "#####.", "##..##", "##..##", "#####."],
+    "C": [".#####", "##....", "##....", "##....", "##....", "##....", ".#####"],
+    "D": ["#####.", "##..##", "##..##", "##..##", "##..##", "##..##", "#####."],
+    "F": ["#####", "##...", "##...", "####.", "##...", "##...", "##..."],
+    "G": [".#####", "##....", "##....", "##.###", "##..##", "##..##", ".####."],
+    "H": ["##..##", "##..##", "##..##", "######", "##..##", "##..##", "##..##"],
+    "I": ["##"] * 7,
+    "J": ["....##", "....##", "....##", "....##", "##..##", "##..##", ".####."],
+    "K": ["##..##", "##.##.", "####..", "###...", "####..", "##.##.", "##..##"],
+    "L": ["##...", "##...", "##...", "##...", "##...", "##...", "#####"],
+    "N": ["##...##", "###..##", "####.##", "##.####", "##..###", "##...##", "##...##"],
+    "P": ["#####.", "##..##", "##..##", "#####.", "##....", "##....", "##...."],
+    "Q": [".####.", "##..##", "##..##", "##..##", "##.###", "##..##", ".##.##"],
+    "T": ["######"] + ["..##.."] * 6,
+    "U": ["##..##"] * 6 + [".####."],
+    "V": ["##..##", "##..##", "##..##", "##..##", "##..##", ".####.", "..##.."],
+    "W": ["##...##", "##...##", "##...##", "##.#.##", "#######", "###.###", "##...##"],
+    "X": ["##..##", "##..##", ".####.", "..##..", ".####.", "##..##", "##..##"],
+    "Y": ["##..##", "##..##", "##..##", ".####.", "..##..", "..##..", "..##.."],
+    "Z": ["######", "....##", "...##.", "..##..", ".##...", "##....", "######"],
+    "0": [".####.", "##..##", "##.###", "######", "###.##", "##..##", ".####."],
+    "1": [".##", "###", ".##", ".##", ".##", ".##", ".##"],
+    "2": [".####.", "##..##", "....##", "...##.", "..##..", ".##...", "######"],
+    "3": ["#####.", "....##", "....##", ".####.", "....##", "....##", "#####."],
+    "4": ["##..##", "##..##", "##..##", "######", "....##", "....##", "....##"],
+    "5": ["######", "##....", "#####.", "....##", "....##", "##..##", ".####."],
+    "6": [".####.", "##....", "##....", "#####.", "##..##", "##..##", ".####."],
+    "7": ["######", "....##", "...##.", "..##..", "..##..", "..##..", "..##.."],
+    "8": [".####.", "##..##", "##..##", ".####.", "##..##", "##..##", ".####."],
+    "9": [".####.", "##..##", "##..##", ".#####", "....##", "....##", ".####."],
+    " ": ["..."] * 7,
+    "-": ["....", "....", "....", "####", "....", "....", "...."],
+    ".": ["..", "..", "..", "..", "..", "##", "##"],
+}
+for _k, _v in _MORE.items():
+    LETTERS.setdefault(_k, _v)
+
 # uma cor por linha da grade: claro em cima, vinho embaixo
 BANDS = ["#ffd6cf", "#ff9aa6", "#f0647a", "#e0405a", "#cf3651", "#b42e48", "#9a2640"]
+BANDS_CREAM = ["#fffaf0", "#fff4dc", "#f3e2c3", "#ead3ad", "#d9bf9a", "#c4a57e", "#a88a66"]
 INK = (26, 13, 20, 255)
 DEPTH_C = [(122, 36, 58, 255), (94, 37, 55, 255), (66, 24, 40, 255)]
 LIGHT = (255, 240, 234, 255)
@@ -67,17 +112,35 @@ def rgb(h):
     return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), 255)
 
 
-def main(word="REMORSE"):
+def _clean(text):
+    import unicodedata
+    out = ""
+    for ch in unicodedata.normalize("NFKD", text.upper()):
+        if ch in LETTERS:
+            out += ch
+        elif not unicodedata.combining(ch):
+            print("ignorando caractere sem desenho:", repr(ch))
+    return out
+
+
+def main(word="REMORSE", out=None, scale=None):
+    global SCALE
+    if scale:
+        SCALE = scale
     rows = len(BANDS)
     cells = []          # (x, y) das células cheias
+    cream_cols = set()  # colunas da grade pintadas de creme (partes pares depois de "|")
     x = 0
-    for ch in word:
-        g = LETTERS[ch]
-        for gy, line in enumerate(g):
-            for gx, c in enumerate(line):
-                if c == "#":
-                    cells.append((x + gx, gy))
-        x += len(g[0]) + GAP
+    for part, seg in enumerate(word.split("|")):
+        for ch in _clean(seg):
+            g = LETTERS[ch]
+            for gy, line in enumerate(g):
+                for gx, c in enumerate(line):
+                    if c == "#":
+                        cells.append((x + gx, gy))
+            if part % 2 == 1:
+                cream_cols.update(range(x, x + len(g[0])))
+            x += len(g[0]) + GAP
     gw = x - GAP
     pad = OUTLINE + 1
     w = gw * SCALE + pad * 2
@@ -103,7 +166,7 @@ def main(word="REMORSE"):
     # face das letras em faixas + luz na borda de cima e à esquerda
     for (lx, ly) in letter:
         band = min(rows - 1, (ly - pad) // SCALE)
-        c = rgb(BANDS[band])
+        c = rgb((BANDS_CREAM if (lx - pad) // SCALE in cream_cols else BANDS)[band])
         if (lx, ly - 1) not in letter:
             c = LIGHT
         elif (lx - 1, ly) not in letter and band < 4:
@@ -126,11 +189,16 @@ def main(word="REMORSE"):
         ring |= nxt
     for q in ring:
         px[q] = INK
-    im.save(os.path.join(ROOT, "logo.png"))
+    im.save(out or os.path.join(ROOT, "logo.png"))
     return im
 
 
 if __name__ == "__main__":
+    import sys
+    if len(sys.argv) >= 3:
+        img = main(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else None)
+        print(sys.argv[2], "gerado:", img.size)
+        sys.exit(0)
     os.makedirs(ROOT, exist_ok=True)
     logo = main()
     if os.environ.get("PREVIEW"):

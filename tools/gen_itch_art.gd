@@ -4,6 +4,12 @@ extends Node
 ##                                   Alvor queimando e o exército de Morvan chegando.
 ##   docs/itch/fundo.png   1920x1080 (640x360 em 3x): Alvor em ruínas à esquerda, as Terras de Cinza
 ##                                   à direita; o meio fica escuro (o conteúdo da página cobre).
+## E a página de perfil do criador (docs/itch/perfil/):
+##   avatar.png  480x480   (40x40 em 12x): o Ermo ao luar.
+##   banner.png  1920x330  (640x110 em 3x), transparente: o nome (nome.png) entre o Ermo e o rei.
+##   fundo.png   1920x1080 (640x360 em 3x): céu, lua e um tabuleiro em perspectiva com os dois exércitos;
+##                                   no perfil o fundo aparece inteiro, então o meio fica calmo para o texto.
+##   O nome sai do gerador do logo:  python3 tools/gen_logo.py "WATHEUS|HENRY" docs/itch/perfil/nome.png 3
 ## Uso (precisa de tela, não roda com --headless; é uma cena para os autoloads do jogo existirem):
 ##   godot --path . res://tools/gen_itch_art.tscn
 
@@ -14,20 +20,30 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await _render(Banner.new(), Vector2i(480, 160), 2, "banner.png")
 	await _render(Backdrop.new(), Vector2i(640, 360), 3, "fundo.png")
+	await _render(Avatar.new(), Vector2i(40, 40), 12, "perfil/avatar.png")
+	var name_png := ProjectSettings.globalize_path(OUT + "perfil/nome.png")
+	if FileAccess.file_exists(name_png):
+		var pb := ProfileBanner.new()
+		pb.name_tex = ImageTexture.create_from_image(Image.load_from_file(name_png))
+		await _render(pb, Vector2i(640, 110), 3, "perfil/banner.png", true)
+	else:
+		print("sem ", name_png, ": rode tools/gen_logo.py para o banner do perfil")
+	await _render(ProfileBackdrop.new(), Vector2i(640, 360), 3, "perfil/fundo.png")
 	get_tree().quit()
 
 
-func _render(art: Control, size: Vector2i, scale: int, file: String) -> void:
+func _render(art: Control, size: Vector2i, scale: int, file: String, transparent := false) -> void:
 	var vp := SubViewport.new()
 	vp.size = size
-	vp.transparent_bg = false
+	vp.transparent_bg = transparent
 	vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(vp)
 	art.size = Vector2(size)
 	vp.add_child(art)
-	var bg := HalftoneBg.new()   # mesma textura de fundo do jogo, por trás de tudo
-	art.add_child(bg)
+	if not transparent:
+		var bg := HalftoneBg.new()   # mesma textura de fundo do jogo, por trás de tudo
+		art.add_child(bg)
 	for i in 30:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -261,3 +277,119 @@ class Backdrop extends Art:
 			draw_rect(Rect2(W - k - 1, 0, 1, H), Color(PAGE_BG, a))
 		for k in 40:
 			draw_rect(Rect2(0, H - 40 + k, W, 1), Color(PAGE_BG, k / 40.0))
+
+
+# ---------------------------------------------------------------- perfil do criador
+
+class Avatar extends Art:
+	func _draw() -> void:
+		var W := size.x
+		sky(self, [Color("#120810"), Color("#1a0b15"), Color("#22101c"), Color("#2b1422"), Color("#331828")], W, 1.0)
+		stars(self, 8, Rect2(1, 1, 22, 14), 5.0)
+		moon(self, Vector2(30, 11), 7)
+		hill(self, Vector2(20, 44), 26, 9, Color("#3a2030"), Color("#74485a"))
+		ermo(self, Vector2(18, 38))
+		fall(self, 9, Rect2(0, 0, W, 30), Color(UI.GUILT_RAIN, 0.3), Vector2(1, 2), 3.0)
+
+
+class ProfileBanner extends Art:
+	var name_tex: Texture2D
+
+	func _draw() -> void:
+		var W := size.x
+		var np := Vector2(roundf((W - name_tex.get_width()) / 2.0), 12)
+		draw_texture(name_tex, np + Vector2(2, 3), Color(0, 0, 0, 0.45))
+		draw_texture(name_tex, np)
+		var sub_y := np.y + name_tex.get_height() + 16
+		UI.outlined(self, Vector2(0, sub_y), "criador de  REMORSE  -  xadrez com culpa", UI.FS_UI, UI.ROSE_L, W,
+			HORIZONTAL_ALIGNMENT_CENTER, 4)
+		# fio com losangos embaixo do subtítulo
+		var cx := W / 2.0
+		var ly := sub_y + 10
+		draw_rect(Rect2(cx - 120, ly, 240, 1), Color(UI.ROSE_D, 0.9))
+		for dx in [-124.0, 0.0, 124.0]:
+			var c := Vector2(cx + dx, ly + 0.5)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -3), c + Vector2(3, 0), c + Vector2(0, 3),
+				c + Vector2(-3, 0)]), UI.GOLD if dx == 0.0 else UI.ROSE)
+		# o Ermo à esquerda e o rei à direita, cada um no seu morrinho
+		var lx := np.x - 40.0
+		var rx := np.x + name_tex.get_width() + 40.0
+		for x in [lx, rx]:
+			hill(self, Vector2(x, 96), 30, 12, Color("#2b1622"), Color("#5e3a4a"))
+		ermo(self, Vector2(lx, 88))
+		draw_circle(Vector2(rx, 70), 18, Color(UI.GOLD, 0.07))
+		piece(self, RemorseGame.KING, RemorseGame.WHITE, Vector2(rx, 90), 1)
+		fall(self, 16, Rect2(lx - 30, 20, 60, 70), Color(UI.GUILT_RAIN, 0.4), Vector2(1, 3), 1.0)
+
+
+class ProfileBackdrop extends Art:
+	const HORIZON := 236.0
+
+	func _draw() -> void:
+		var W := size.x
+		var H := size.y
+		sky(self, [Color("#0d060b"), Color("#110710"), Color("#150913"), Color("#190b16"), Color("#1c0c18"),
+			Color("#1f0d19"), Color("#1c0c16"), Color("#1a0d14")], H, 1.0)
+		stars(self, 90, Rect2(0, 0, W, 200), 2.0)
+		moon(self, Vector2(560, 64), 22)
+		cloud(self, Vector2(526, 70), 3, Color(0.7, 0.66, 0.76, 0.6))
+		cloud(self, Vector2(40, 40), 3, Color(0.7, 0.66, 0.76, 0.3))
+		cloud(self, Vector2(250, 18), 2, Color(0.7, 0.66, 0.76, 0.22))
+		# morros ao longe, na linha do horizonte
+		draw_colored_polygon(PackedVector2Array([Vector2(0, HORIZON - 6), Vector2(70, HORIZON - 20),
+			Vector2(150, HORIZON - 8), Vector2(240, HORIZON - 16), Vector2(330, HORIZON - 4), Vector2(420, HORIZON - 18),
+			Vector2(520, HORIZON - 6), Vector2(600, HORIZON - 22), Vector2(640, HORIZON - 10), Vector2(640, H),
+			Vector2(0, H)]), Color("#241119"))
+		# castelos perto do meio (aparecem em telas de 1366 px; o resto, só nas largas)
+		draw_texture_rect_region(MapArt.TEX, Rect2(Vector2(104, HORIZON - 66), Vector2(56, 56)), MapArt.R_FORTRESS,
+			Color(0.34, 0.24, 0.3))
+		fire(self, Vector2(132, HORIZON - 16), 40, 20, 16)
+		smoke(self, Vector2(136, HORIZON - 58), 7, 50)
+		draw_texture_rect_region(MapArt.TEX, Rect2(Vector2(480, HORIZON - 68), Vector2(56, 56)), MapArt.R_FORTRESS,
+			Color(0.26, 0.23, 0.26))
+		for p in [Vector2(22, HORIZON - 30), Vector2(52, HORIZON - 26)]:   # túmulos à esquerda
+			draw_texture_rect_region(MapArt.TEX, Rect2(p, Vector2(22, 22)), MapArt.building("grave"), Color(0.5, 0.4, 0.47))
+		for d in [Vector2(580, HORIZON - 34), Vector2(612, HORIZON - 30)]:   # árvores secas à direita
+			draw_texture_rect_region(MapArt.TEX, Rect2(d, Vector2(20, 20)), MapArt.deco(6), Color(0.45, 0.4, 0.45))
+		# tabuleiro em perspectiva até a frente da tela
+		_board(W, H)
+		# os dois exércitos nas pontas do tabuleiro
+		var whites := [[RemorseGame.PAWN, 36, 300, true], [RemorseGame.BISHOP, 26, 344, false],
+			[RemorseGame.ROOK, 112, 318, true], [RemorseGame.KNIGHT, 176, 344, true], [RemorseGame.PAWN, 96, 348, true]]
+		for w in whites:
+			piece(self, w[0], RemorseGame.WHITE, Vector2(w[1], w[2]), 1, w[3], fmod(w[1] * 0.013, 1.0))
+		var blacks := [[RemorseGame.PAWN, 604, 300], [RemorseGame.QUEEN, 614, 344], [RemorseGame.KNIGHT, 528, 318],
+			[RemorseGame.PAWN, 464, 344], [RemorseGame.ROOK, 544, 348]]
+		for b in blacks:
+			piece(self, b[0], RemorseGame.BLACK, Vector2(b[1], b[2]), 1, false, 0.0, Color(0.8, 0.74, 0.8))
+		fall(self, 120, Rect2(0, 0, W, H), Color(UI.GUILT_RAIN, 0.16), Vector2(1, 3), 9.0)
+		# o fim da imagem some na cor da página (no perfil o fundo aparece inteiro)
+		for k in 30:
+			draw_rect(Rect2(0, H - 30 + k, W, 1), Color(PAGE_BG, (k + 1) / 30.0))
+
+	## Casas que encolhem até o horizonte; apagadas para não brigar com o texto da página.
+	func _board(W: float, H: float) -> void:
+		var vx := W / 2.0
+		var cols := 16
+		var rows := 9
+		var near := H + 20.0          # a primeira fileira passa da borda de baixo
+		var top := HORIZON + 6.0
+		var ys: Array = []
+		for j in rows + 1:            # profundidade que cresce em progressão: perto grande, longe fino
+			ys.append(top + (near - top) * pow(float(j) / rows, 1.8))
+		for j in rows:
+			for i in cols:
+				var y0: float = ys[j]
+				var y1: float = ys[j + 1]
+				var t0 := (y0 - HORIZON) / (near - HORIZON)
+				var t1 := (y1 - HORIZON) / (near - HORIZON)
+				var half := W * 1.3
+				var x00 := vx + (-half + 2.0 * half * i / cols) * t0
+				var x01 := vx + (-half + 2.0 * half * (i + 1) / cols) * t0
+				var x10 := vx + (-half + 2.0 * half * i / cols) * t1
+				var x11 := vx + (-half + 2.0 * half * (i + 1) / cols) * t1
+				var light := (i + j) % 2 == 0
+				var col := Color("#3a1a2a") if light else Color("#2a121e")
+				col = col.lerp(Color("#1a0d14"), 1.0 - float(j + 1) / rows * 0.8)
+				draw_colored_polygon(PackedVector2Array([Vector2(x00, y0), Vector2(x01, y0), Vector2(x11, y1),
+					Vector2(x10, y1)]), col)
