@@ -45,7 +45,7 @@ var t := 0.0
 
 ## Abre o tutorial por cima de parent. on_done é chamado ao terminar ou pular.
 static func open(parent: Control, on_done := Callable()) -> Control:
-	var vb := UI.overlay(parent, "", 420)
+	var vb := UI.overlay(parent, "", 360)
 	var layer: Control = vb.get_meta("overlay")
 	var title_box := CenterContainer.new()
 	vb.add_child(title_box)
@@ -59,7 +59,7 @@ static func open(parent: Control, on_done := Callable()) -> Control:
 	text.bbcode_enabled = true
 	text.fit_content = true
 	text.scroll_active = false
-	text.custom_minimum_size = Vector2(400, 0)
+	text.custom_minimum_size = Vector2(340, 0)
 	vb.add_child(text)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)

@@ -27,6 +27,7 @@ const C_BORDER := ROSE
 const FS_BIG := 60
 const FS_TITLE := 30
 const FS_TEXT := 20
+const FS_UI := 15      ## texto de botões, rótulos e painéis (15 = 3 px de tela por pixel da fonte em 1280x720)
 const FS_SMALL := 10
 
 const TEX_PIECES := preload("res://assets/sprites/pieces.png")
@@ -54,18 +55,18 @@ static func key_box(state: String) -> PixelBox:
 	var b := PixelBox.make(fill, {"depth": 4, "depth_color": WINE if state != "disabled" else Color("#5e4550"),
 		"press": 3 if pressed else 0, "highlight": Color(1, 1, 1, 0.55 if not pressed else 0.25),
 		"shadow": 2})
-	b.content_margin_left = 10
-	b.content_margin_right = 10
-	b.content_margin_top = 4 + (3 if pressed else 0)
-	b.content_margin_bottom = 8 - (3 if pressed else 0)
+	b.content_margin_left = 8
+	b.content_margin_right = 8
+	b.content_margin_top = 2 + (3 if pressed else 0)
+	b.content_margin_bottom = 6 - (3 if pressed else 0)
 	return b
 
 
 static func panel_box() -> PixelBox:
 	var b := PixelBox.make(ROSE_D, {"rim": CREAM, "rim_width": 3, "shadow": 5, "corner": 4,
 		"depth": 6, "depth_color": WINE})
-	b.set_content_margin_all(16)
-	b.content_margin_bottom = 20
+	b.set_content_margin_all(12)
+	b.content_margin_bottom = 16
 	return b
 
 
@@ -84,9 +85,10 @@ static func theme() -> Theme:
 		return _theme
 	var t := Theme.new()
 	t.default_font = font()
-	t.default_font_size = FS_TEXT
+	t.default_font_size = FS_UI
 	t.set_color("font_color", "Label", CREAM)
 	t.set_color("default_color", "RichTextLabel", CREAM)
+	t.set_font_size("normal_font_size", "RichTextLabel", FS_UI)
 	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		t.set_stylebox(state, "Button", key_box(state))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
@@ -130,7 +132,7 @@ static func button(text: String, cb: Callable, min_width := 0) -> Button:
 	return b
 
 
-static func label(text: String, size := FS_TEXT, color := CREAM) -> Label:
+static func label(text: String, size := FS_UI, color := CREAM) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", size)
@@ -139,7 +141,7 @@ static func label(text: String, size := FS_TEXT, color := CREAM) -> Label:
 
 
 ## Placa creme com texto escuro (títulos).
-static func plaque(text: String, size := FS_TITLE, fill := CREAM) -> PanelContainer:
+static func plaque(text: String, size := FS_TEXT, fill := CREAM) -> PanelContainer:
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", plaque_box(fill))
 	var l := label(text, size, INK)
@@ -182,7 +184,7 @@ static func overlay(parent: Control, title: String, min_width := 260) -> VBoxCon
 	pc.custom_minimum_size.x = min_width
 	center.add_child(pc)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 8)
+	vb.add_theme_constant_override("separation", 6)
 	pc.add_child(vb)
 	if title != "":
 		var cc := CenterContainer.new()

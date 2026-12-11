@@ -29,14 +29,14 @@ func _ready() -> void:
 			"spin": randf_range(-0.6, 0.6)})
 
 	buttons = VBoxContainer.new()
-	buttons.position = Vector2(230, 166)
-	buttons.size = Vector2(180, 0)
+	buttons.position = Vector2(250, 170)
+	buttons.size = Vector2(140, 0)
 	buttons.add_theme_constant_override("separation", 4)
 	add_child(buttons)
 	var list := [["Campanha", _on_campaign], ["Partida livre", _on_play], ["Como jogar", func(): Tutorial.open(self)],
 		["Configurações", func(): Panels.open_settings(self)], ["Sair", func(): get_tree().quit()]]
 	for i in list.size():
-		var b := UI.button(list[i][0], list[i][1], 180)
+		var b := UI.button(list[i][0], list[i][1], 140)
 		buttons.add_child(b)
 		# entrada em cascata
 		b.modulate.a = 0.0
@@ -50,16 +50,16 @@ func _on_campaign() -> void:
 		Run.new_run()
 		Fx.change_scene(RUN_SCENE)
 		return
-	var vb := UI.overlay(self, "Campanha", 280)
+	var vb := UI.overlay(self, "Campanha", 220)
 	var layer: Control = vb.get_meta("overlay")
 	vb.add_child(UI.button("Continuar", func():
 		if Run.load_save():
 			Fx.change_scene(RUN_SCENE)))
 	vb.add_child(UI.button("Nova campanha", func():
 		layer.queue_free()
-		var cv := UI.overlay(self, "Começar de novo?", 280)
+		var cv := UI.overlay(self, "Começar de novo?", 240)
 		var cl: Control = cv.get_meta("overlay")
-		var warn := UI.label("A campanha salva será perdida.", UI.FS_TEXT, UI.C_DIM)
+		var warn := UI.label("A campanha salva será perdida.", UI.FS_UI, UI.C_DIM)
 		warn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cv.add_child(warn)
 		cv.add_child(UI.button("Sim, nova campanha", func(): Run.new_run(); Fx.change_scene(RUN_SCENE)))
@@ -69,19 +69,19 @@ func _on_campaign() -> void:
 
 func _on_play() -> void:
 	Run.data = {}   # partida livre: nada da campanha (o save continua no disco)
-	var vb := UI.overlay(self, "Partida livre", 330)
+	var vb := UI.overlay(self, "Partida livre", 280)
 	var layer: Control = vb.get_meta("overlay")
-	vb.add_child(UI.label("Adversário", UI.FS_TEXT, UI.C_DIM))
+	vb.add_child(UI.label("Adversário", UI.FS_UI, UI.C_DIM))
 	var ai_box := VBoxContainer.new()
 	ai_box.add_theme_constant_override("separation", 6)
 	vb.add_child(UI.choice_row(["Computador", "2 jogadores"], 0 if Settings.vs_ai else 1,
 		func(i): Settings.set_value("vs_ai", i == 0); ai_box.visible = i == 0))
 	ai_box.visible = Settings.vs_ai
 	vb.add_child(ai_box)
-	ai_box.add_child(UI.label("Dificuldade", UI.FS_TEXT, UI.C_DIM))
+	ai_box.add_child(UI.label("Dificuldade", UI.FS_UI, UI.C_DIM))
 	ai_box.add_child(UI.choice_row(["Fácil", "Médio", "Difícil"], Settings.ai_level,
 		func(i): Settings.set_value("ai_level", i)))
-	ai_box.add_child(UI.label("Suas peças", UI.FS_TEXT, UI.C_DIM))
+	ai_box.add_child(UI.label("Suas peças", UI.FS_UI, UI.C_DIM))
 	ai_box.add_child(UI.choice_row(["Brancas", "Pretas", "Sorteio"], Settings.human_color,
 		func(i): Settings.set_value("human_color", i)))
 	var spacer := Control.new()
@@ -142,7 +142,7 @@ func _draw() -> void:
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 	# título: letras ondulando com contorno grosso e sombra dura
-	var size := UI.FS_BIG + 12
+	var size := UI.FS_BIG
 	var widths: Array = []
 	var total := 0.0
 	for ch in TITLE:
@@ -151,7 +151,7 @@ func _draw() -> void:
 		total += w
 	var x := 320.0 - total / 2.0
 	for i in TITLE.length():
-		var y := 84.0 + roundf(sin(anim_t * 3.0 + i * 0.55) * 4.0)
+		var y := 80.0 + roundf(sin(anim_t * 3.0 + i * 0.55) * 4.0)
 		var col := UI.RED.lerp(UI.ROSE_L, 0.5 + 0.5 * sin(anim_t * 2.0 + i * 0.8))
 		var pos := Vector2(roundf(x), y)
 		draw_string_outline(f, pos + Vector2(3, 5), TITLE[i], HORIZONTAL_ALIGNMENT_LEFT, -1, size, 8, UI.INK)
@@ -161,14 +161,14 @@ func _draw() -> void:
 		x += widths[i]
 
 	# "CHESS" numa placa creme, balançando
-	var plate := Rect2(262, 96, 116, 34)
+	var plate := Rect2(278, 92, 84, 26)
 	var tilt := sin(anim_t * 1.7) * 0.04
 	draw_set_transform(plate.get_center(), tilt, Vector2.ONE)
 	UI.plaque_box().draw(get_canvas_item(), Rect2(-plate.size / 2.0, plate.size))
-	draw_string(f, Vector2(-plate.size.x / 2.0, 7), "CHESS", HORIZONTAL_ALIGNMENT_CENTER, plate.size.x,
-		UI.FS_TITLE, UI.INK)
+	draw_string(f, Vector2(-plate.size.x / 2.0, 5), "CHESS", HORIZONTAL_ALIGNMENT_CENTER, plate.size.x,
+		UI.FS_TEXT, UI.INK)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
-	UI.outlined(self, Vector2(0, 154), "xadrez com peso na consciência", UI.FS_TEXT, UI.CREAM, 640,
+	UI.outlined(self, Vector2(0, 144), "xadrez com peso na consciência", UI.FS_UI, UI.CREAM, 640,
 		HORIZONTAL_ALIGNMENT_CENTER, 4)
 
 	# um peão culpado chorando e um bispo pronto para absolver

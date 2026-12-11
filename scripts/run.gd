@@ -11,7 +11,7 @@ const R := RemorseGame.ROOK
 const Q := RemorseGame.QUEEN
 const K := RemorseGame.KING
 const VALUE := {P: 1, N: 3, B: 3, R: 5, Q: 9}
-const LAYERS := 7            ## camadas antes do chefe
+const LAYERS := 9            ## camadas antes do chefe
 const MAX_ARMY := 15         ## peças além do rei
 
 const NAMES := ["Tomé", "Inês", "Bento", "Clara", "Joaquim", "Rosa", "Firmino", "Luzia", "Amaro",
@@ -58,6 +58,11 @@ func load_save() -> bool:
 	var boss: Dictionary = data.map[-1][0]
 	if not boss.has("power"):   # save antigo, de antes dos poderes
 		boss.power = BOSS_POWERS.keys().pick_random()
+	for layer in data.map:      # save antigo, de antes do mapa vertical
+		for i in layer.size():
+			if not layer[i].has("x"):
+				layer[i].x = (i + 0.5) / layer.size()
+				layer[i].dy = 0.0
 	return true
 
 
@@ -102,52 +107,61 @@ func _add_unit(type: int, nm := "", guilty := false) -> void:
 func _gen_map(rng: RandomNumberGenerator) -> void:
 	var map: Array = []
 	for layer in LAYERS:
-		var n := 1 if layer == 0 else rng.randi_range(2, 3)
+		var n := rng.randi_range(2, 3) if layer == 0 else rng.randi_range(2, 4)
+		if layer == LAYERS - 1:
+			n = rng.randi_range(2, 3)
+		elif layer >= 3 and rng.randf() < 0.18:
+			n = 1   # gargalo: todos os caminhos passam por aqui
 		var nodes: Array = []
 		for i in n:
 			var kind := "battle"
-			if layer >= 2 and rng.randf() < 0.3:
+			if layer >= 2 and (rng.randf() < 0.28 or (n == 1 and rng.randf() < 0.6)):
 				kind = "elite"
-			nodes.append({"kind": kind, "done": false, "links": [],
-				"enemy": _gen_enemy(rng, layer, kind), "ai": _ai_for(layer, kind)})
+			# posição orgânica: espalhado na largura, com um pouco de ruído
+			var x := (i + 0.5) / n + rng.randf_range(-0.22, 0.22) / n
+			nodes.append({"kind": kind, "done": false, "links": [], "x": clampf(x, 0.08, 0.92),
+				"dy": rng.randf_range(-7, 7), "enemy": _gen_enemy(rng, layer, kind), "ai": _ai_for(layer, kind)})
 		map.append(nodes)
-	map.append([{"kind": "boss", "done": false, "links": [],
+	map.append([{"kind": "boss", "done": false, "links": [], "x": 0.5, "dy": 0.0,
 		"enemy": [Q, R, R, B, N, P, P, P, P, P, P], "ai": 1,
 		"power": BOSS_POWERS.keys()[rng.randi() % BOSS_POWERS.size()]}])
-	# cada nó liga a 1 ou 2 nós da próxima camada (os mais próximos), sem deixar órfãos
+	# cada nó liga ao vizinho mais próximo (em x) da camada de cima, às vezes a dois;
+	# depois ninguém pode ficar órfão. Ligar pelos mais próximos quase não cruza trilhas.
 	for layer in map.size() - 1:
 		var a: Array = map[layer]
 		var b: Array = map[layer + 1]
 		for i in a.size():
-			var j := int(round(float(i) / maxf(1, a.size() - 1) * (b.size() - 1))) if a.size() > 1 else 0
-			a[i].links.append(j)
-			if b.size() > 1 and rng.randf() < 0.5:
-				var j2 := clampi(j + (1 if rng.randf() < 0.5 else -1), 0, b.size() - 1)
-				if j2 != j:
-					a[i].links.append(j2)
+			var order := range(b.size())
+			order.sort_custom(func(p, q): return absf(b[p].x - a[i].x) < absf(b[q].x - a[i].x))
+			a[i].links.append(order[0])
+			if order.size() > 1 and absf(b[order[1]].x - a[i].x) < 0.4 and rng.randf() < 0.45:
+				a[i].links.append(order[1])
 		for j in b.size():
 			var linked := false
 			for i in a.size():
 				if j in a[i].links:
 					linked = true
 			if not linked:
-				var i := int(round(float(j) / maxf(1, b.size() - 1) * (a.size() - 1)))
-				a[i].links.append(j)
+				var best := 0
+				for i in a.size():
+					if absf(a[i].x - b[j].x) < absf(a[best].x - b[j].x):
+						best = i
+				a[best].links.append(j)
 	data.map = map
 
 
 func _ai_for(layer: int, kind: String) -> int:
 	if kind == "elite":
 		return 1
-	return 0 if layer < 3 else 1
+	return 0 if layer < 4 else 1
 
 
 ## Exército inimigo por "orçamento" de material, que cresce a cada camada.
 func _gen_enemy(rng: RandomNumberGenerator, layer: int, kind: String) -> Array:
-	var budget := 5 + layer * 2 + (6 if kind == "elite" else 0)
+	var budget := 4 + int(layer * 1.6) + (5 if kind == "elite" else 0)
 	var out: Array = [P, P]
 	budget -= 2
-	var options := [P, P, P, N, B, R] if layer < 3 else [P, P, N, B, R, R, Q]
+	var options := [P, P, P, N, B, R] if layer < 4 else [P, P, N, B, R, R, Q]
 	var tries := 0
 	while budget > 0 and tries < 50 and out.size() < MAX_ARMY:
 		tries += 1

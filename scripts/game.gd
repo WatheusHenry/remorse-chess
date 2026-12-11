@@ -180,15 +180,15 @@ func _setup_run_battle() -> void:
 
 func _announce_boss() -> void:
 	var pw: Array = Run.BOSS_POWERS[boss_power]
-	var vb := UI.overlay(self, Run.BOSS_NAME, 320)
+	var vb := UI.overlay(self, Run.BOSS_NAME, 280)
 	pause_layer = vb.get_meta("overlay")
-	var name_l := UI.label("Poder: " + pw[0], UI.FS_TEXT, UI.GOLD)
+	var name_l := UI.label("Poder: " + pw[0], UI.FS_UI, UI.GOLD)
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(name_l)
 	var d := UI.label(pw[1])
 	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD
-	d.custom_minimum_size.x = 300
+	d.custom_minimum_size.x = 260
 	vb.add_child(d)
 	vb.add_child(UI.button("Lutar!", _close_pause))
 
@@ -847,7 +847,7 @@ func _open_pause() -> void:
 	if pause_layer != null or end_layer != null:
 		return
 	_deselect()
-	var vb := UI.overlay(self, "Pausa", 220)
+	var vb := UI.overlay(self, "Pausa", 180)
 	pause_layer = vb.get_meta("overlay")
 	vb.add_child(UI.button("Continuar", _close_pause))
 	if not run_mode:
@@ -885,7 +885,7 @@ func _open_end() -> void:
 	var msg := UI.label(game.result.trim_prefix("Xeque-mate! "))
 	msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(msg)
-	vb.add_child(UI.label("%d lances" % ceili(game.move_log.size() / 2.0), UI.FS_TEXT, UI.C_DIM))
+	vb.add_child(UI.label("%d lances" % ceili(game.move_log.size() / 2.0), UI.FS_UI, UI.C_DIM))
 	vb.add_child(UI.button("Jogar de novo", func(): _close_end(); _restart()))
 	vb.add_child(UI.button("Ver tabuleiro", _close_end))
 	vb.add_child(UI.button("Menu principal", func(): Fx.change_scene(MENU_SCENE)))
@@ -917,7 +917,7 @@ func _open_run_end() -> void:
 	msg.autowrap_mode = TextServer.AUTOWRAP_WORD
 	msg.custom_minimum_size.x = 280
 	vb.add_child(msg)
-	var fl := UI.label("Ninguém caiu." if fallen.is_empty() else "Caíram: " + ", ".join(fallen), UI.FS_TEXT, UI.C_DIM)
+	var fl := UI.label("Ninguém caiu." if fallen.is_empty() else "Caíram: " + ", ".join(fallen), UI.FS_UI, UI.C_DIM)
 	fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	fl.autowrap_mode = TextServer.AUTOWRAP_WORD
 	fl.custom_minimum_size.x = 280

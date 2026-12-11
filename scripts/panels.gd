@@ -4,7 +4,7 @@ extends RefCounted
 
 
 static func open_settings(parent: Control, on_close := Callable()) -> void:
-	var vb := UI.overlay(parent, "Configurações", 340)
+	var vb := UI.overlay(parent, "Configurações", 290)
 	var layer: Control = vb.get_meta("overlay")
 
 	var check_btn := UI.button("", func(): Settings.set_value("guilty_give_check", not Settings.guilty_give_check))
@@ -67,7 +67,7 @@ static func _toggle_volume_row(parent: Control, toggle_key: String, volume_key: 
 	row.add_child(toggle)
 	row.add_child(UI.button("-", func(): Settings.set_value(volume_key, maxf(lo, snappedf(Settings.get(volume_key) - step, step)))))
 	var lbl := UI.label("")
-	lbl.custom_minimum_size.x = 50
+	lbl.custom_minimum_size.x = 40
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(lbl)
 	row.add_child(UI.button("+", func(): Settings.set_value(volume_key, minf(hi, snappedf(Settings.get(volume_key) + step, step)))))

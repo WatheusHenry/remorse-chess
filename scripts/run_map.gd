@@ -1,22 +1,32 @@
 extends Control
-## Mapa da campanha: escolha o caminho, veja seu exército e receba recompensas.
+## Mapa da campanha (vertical): começa embaixo e sobe até o chefe. Role com a roda do
+## mouse ou arrastando. À esquerda o exército; à direita o resumo da campanha.
 
 const GAME_SCENE := "res://scenes/game.tscn"
 const MENU_SCENE := "res://scenes/menu.tscn"
 const TEX_PIECES := preload("res://assets/sprites/pieces.png")
 const TEX_ICONS := preload("res://assets/sprites/icons.png")
-const ARMY_BOX := Rect2(16, 272, 608, 80)
-const NODE := 38
+const ARMY_BOX := Rect2(10, 46, 132, 304)
+const INFO_BOX := Rect2(498, 46, 132, 304)
+const VIEW := Rect2(150, 44, 340, 312)    ## janela do mapa (o resto fica cortado)
+const ROW_H := 62.0                       ## distância vertical entre camadas
+const NODE := 36
 
 var anim_t := 0.0
 var hovered := []          ## [camada, i] sob o mouse
 var hovered_unit := -1
 var layer_overlay: Control
+var scroll := 0.0          ## deslocamento vertical do mapa (0 = base visível)
+var scroll_target := 0.0
+var dragging := false
+var drag_moved := 0.0
 var _node_box: PixelBox
 var _node_hot: PixelBox
 var _node_done: PixelBox
 var _boss_box: PixelBox
 var _panel: PixelBox
+var _view: Control
+var _tips: Control
 
 
 func _ready() -> void:
@@ -35,9 +45,26 @@ func _ready() -> void:
 	_panel = PixelBox.make(UI.PLUM, {"rim": UI.WINE, "rim_width": 2, "shadow": 4, "corner": 4,
 		"depth": 5, "depth_color": UI.INK})
 
+	# o mapa é desenhado num filho que corta o que passa da janela
+	_view = Control.new()
+	_view.position = VIEW.position
+	_view.size = VIEW.size
+	_view.clip_contents = true
+	_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_view.draw.connect(_draw_map)
+	add_child(_view)
+	_tips = Control.new()
+	_tips.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_tips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tips.draw.connect(_draw_tips)
+	add_child(_tips)
+
 	var menu_btn := UI.button("Menu", func(): Run.save(); Fx.change_scene(MENU_SCENE))
-	menu_btn.position = Vector2(14, 6)
+	menu_btn.position = Vector2(12, 6)
 	add_child(menu_btn)
+	# começa mostrando a próxima camada a escolher
+	scroll_target = _focus_scroll()
+	scroll = scroll_target
 	_check_overlays()
 
 
@@ -57,13 +84,13 @@ func _check_overlays() -> void:
 
 
 func _story(title: String, text: String, button: String, on_close: Callable) -> void:
-	var vb := UI.overlay(self, title, 420)
+	var vb := UI.overlay(self, title, 360)
 	layer_overlay = vb.get_meta("overlay")
 	var rt := RichTextLabel.new()
 	rt.bbcode_enabled = true
 	rt.fit_content = true
 	rt.scroll_active = false
-	rt.custom_minimum_size = Vector2(400, 0)
+	rt.custom_minimum_size = Vector2(340, 0)
 	rt.text = text
 	vb.add_child(rt)
 	vb.add_child(UI.button(button, func():
@@ -81,11 +108,11 @@ func _fallen_text() -> String:
 
 
 func _reward() -> void:
-	var vb := UI.overlay(self, "Vitória!", 400)
+	var vb := UI.overlay(self, "Vitória!", 330)
 	layer_overlay = vb.get_meta("overlay")
-	var l := UI.label(_fallen_text(), UI.FS_TEXT, UI.C_DIM)
+	var l := UI.label(_fallen_text(), UI.FS_UI, UI.C_DIM)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD
-	l.custom_minimum_size.x = 380
+	l.custom_minimum_size.x = 310
 	vb.add_child(l)
 	var full: bool = Run.data.army.size() - 1 >= Run.MAX_ARMY
 	vb.add_child(UI.label("Exército cheio." if full else "Um voluntário quer se juntar a vocês:"))
@@ -132,35 +159,66 @@ func _act_won() -> void:
 
 # ---------------------------------------------------------------- layout
 
+func _rows() -> int:
+	return Run.data.map.size()
+
+
+func _max_scroll() -> float:
+	return maxf(0.0, (_rows() - 1) * ROW_H + 70.0 - VIEW.size.y)
+
+
+## Rolagem que deixa a camada da próxima escolha perto da parte de baixo da janela.
+func _focus_scroll() -> float:
+	var layer: int = Run.data.pos[0] + 1
+	return clampf((layer - 1) * ROW_H, 0.0, _max_scroll())
+
+
+## Centro do nó em coordenadas da janela do mapa (camada 0 embaixo).
+func _node_center(layer: int, i: int) -> Vector2:
+	var node: Dictionary = Run.data.map[layer][i]
+	var x: float = 24.0 + node.x * (VIEW.size.x - 48.0)
+	var y: float = VIEW.size.y - 34.0 - layer * ROW_H + scroll + node.get("dy", 0.0)
+	return Vector2(x, y).round()
+
+
 func _node_rect(layer: int, i: int) -> Rect2:
-	var n: int = Run.data.map[layer].size()
-	var x := 46.0 + layer * 76.0
-	var y := 158.0 + (i - (n - 1) / 2.0) * 72.0
-	var s := NODE + (18 if Run.data.map[layer][i].kind == "boss" else 0)
-	return Rect2((Vector2(x, y) - Vector2(s, s) / 2.0).round(), Vector2(s, s))
+	var s := NODE + (20 if Run.data.map[layer][i].kind == "boss" else 0)
+	return Rect2(_node_center(layer, i) - Vector2(s, s) / 2.0, Vector2(s, s))
 
 
 func _unit_pos(i: int) -> Vector2:
-	var n: int = Run.data.army.size()
-	var step := minf(36.0, (ARMY_BOX.size.x - 40) / maxf(1, n))
-	var x0 := ARMY_BOX.get_center().x - step * n / 2.0
-	return Vector2(x0 + i * step + (step - 32) / 2.0, ARMY_BOX.position.y + 34).round()
+	var col := i % 3
+	var row := i / 3
+	return ARMY_BOX.position + Vector2(10 + col * 40, 30 + row * 44)
 
 
 func _process(delta: float) -> void:
 	anim_t += delta
+	scroll = lerpf(scroll, scroll_target, minf(1.0, delta * 12.0))
 	queue_redraw()
+	_view.queue_redraw()
+	_tips.queue_redraw()
 
 
 func _gui_input(event: InputEvent) -> void:
 	if not Run.active() or layer_overlay != null:
 		return
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		var dir := 1.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0
+		scroll_target = clampf(scroll_target + dir * ROW_H * 0.75, 0.0, _max_scroll())
+		return
 	if event is InputEventMouseMotion:
+		if dragging:
+			drag_moved += absf(event.relative.y)
+			scroll_target = clampf(scroll_target + event.relative.y, 0.0, _max_scroll())
+			scroll = scroll_target
+		var local: Vector2 = event.position - VIEW.position
 		var h := []
-		for layer in Run.data.map.size():
-			for i in Run.data.map[layer].size():
-				if _node_rect(layer, i).grow(3).has_point(event.position):
-					h = [layer, i]
+		if VIEW.has_point(event.position):
+			for layer in _rows():
+				for i in Run.data.map[layer].size():
+					if _node_rect(layer, i).grow(3).has_point(local):
+						h = [layer, i]
 		if h != hovered and not h.is_empty() and Run.reachable(h[0], h[1]):
 			Sfx.play("hover")
 		hovered = h
@@ -168,7 +226,14 @@ func _gui_input(event: InputEvent) -> void:
 		for i in Run.data.army.size():
 			if Rect2(_unit_pos(i), Vector2(32, 32)).has_point(event.position):
 				hovered_unit = i
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			dragging = VIEW.has_point(event.position)
+			drag_moved = 0.0
+			return
+		dragging = false
+		if drag_moved > 6.0:
+			return   # foi arrasto, não clique
 		if not hovered.is_empty() and Run.reachable(hovered[0], hovered[1]):
 			Run.start_battle(hovered[0], hovered[1])
 			Fx.change_scene(GAME_SCENE)
@@ -176,45 +241,67 @@ func _gui_input(event: InputEvent) -> void:
 			Sfx.play("blocked")
 
 
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and layer_overlay == null:
+		if event.keycode in [KEY_UP, KEY_W]:
+			scroll_target = clampf(scroll_target + ROW_H, 0.0, _max_scroll())
+		elif event.keycode in [KEY_DOWN, KEY_S]:
+			scroll_target = clampf(scroll_target - ROW_H, 0.0, _max_scroll())
+
+
 # ---------------------------------------------------------------- desenho
 
-func _draw() -> void:
+func _kind_info(kind: String) -> Array:
+	return {"battle": [RemorseGame.PAWN, "Escaramuça"], "elite": [RemorseGame.KNIGHT, "Tropa de elite"],
+		"boss": [RemorseGame.KING, Run.BOSS_NAME]}[kind]
+
+
+## Desenho da trilha, dentro da janela recortada (_view).
+func _draw_map() -> void:
 	if not Run.active():
 		return
-	var ci := get_canvas_item()
-	var f := UI.font()
+	var v := _view
+	var ci := v.get_canvas_item()
 	var d: Dictionary = Run.data
 	var map: Array = d.map
 	var pulse := 0.5 + 0.5 * sin(anim_t * 5.0)
 
-	# título e contadores
-	var plate := Rect2(220, 8, 200, 30)
-	UI.plaque_box().draw(ci, plate)
-	draw_string(f, plate.position + Vector2(0, 20), Run.ACT_TITLE, HORIZONTAL_ALIGNMENT_CENTER, plate.size.x,
-		UI.FS_TEXT, UI.INK)
-	UI.outlined(self, Vector2(440, 28), "vitórias %d   caídos %d" % [d.wins, d.fallen.size()], UI.FS_TEXT,
-		UI.CREAM, 186, HORIZONTAL_ALIGNMENT_RIGHT, 4)
+	# chão: faixas sutis por camada e pedrinhas fixas (semente da campanha)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = d.seed
+	for layer in _rows():
+		var y := VIEW.size.y - 34.0 - layer * ROW_H + scroll
+		if layer % 2 == 0:
+			v.draw_rect(Rect2(0, y - ROW_H / 2, VIEW.size.x, ROW_H), Color(UI.PLUM, 0.35))
+		for k in 5:
+			var px := Vector2(rng.randf_range(6, VIEW.size.x - 6), y + rng.randf_range(-ROW_H / 2, ROW_H / 2)).round()
+			v.draw_rect(Rect2(px, Vector2(2, 1) if k % 2 else Vector2(1, 1)), Color(UI.ROSE_D, 0.6))
 
-	# trilhas (pontilhadas; a percorrida fica creme)
+	# trilhas pontilhadas (percorrida = creme; abertas = rosa)
 	for layer in map.size() - 1:
 		for i in map[layer].size():
 			for j in map[layer][i].links:
-				var a := _node_rect(layer, i).get_center()
-				var b := _node_rect(layer + 1, j).get_center()
+				var a := _node_center(layer, i)
+				var b := _node_center(layer + 1, j)
 				var walked: bool = map[layer][i].done and map[layer + 1][j].done
-				var open: bool = d.pos[0] == layer and d.pos[1] == i
-				var c := UI.CREAM if walked else (UI.ROSE_L if open else UI.WINE)
-				var steps := int(a.distance_to(b) / 6.0)
+				var open: bool = d.pos[0] == layer and d.pos[1] == i or (d.pos[0] < 0 and layer == -1)
+				var c := UI.CREAM if walked else (UI.ROSE_L if open else UI.ROSE_D)
+				# curva suave: ponto de controle desviado para o lado
+				var mid := (a + b) / 2.0 + Vector2((b.x - a.x) * 0.15, 0)
+				var steps := int(a.distance_to(b) / 5.0)
 				for k in steps:
 					if k % 2 == 0:
-						var p := a.lerp(b, float(k) / steps).round()
-						draw_rect(Rect2(p - Vector2(1, 1), Vector2(3, 3)), c)
+						var t := float(k) / steps
+						var p := a.lerp(mid, t).lerp(mid.lerp(b, t), t).round()
+						v.draw_rect(Rect2(p - Vector2(1, 1), Vector2(3, 3)), c)
 
 	# nós
 	for layer in map.size():
 		for i in map[layer].size():
 			var node: Dictionary = map[layer][i]
 			var r := _node_rect(layer, i)
+			if r.end.y < -10 or r.position.y > VIEW.size.y + 10:
+				continue
 			var can := Run.reachable(layer, i)
 			var here: bool = d.pos[0] == layer and d.pos[1] == i
 			var hot := can and hovered == [layer, i]
@@ -224,23 +311,54 @@ func _draw() -> void:
 				r = r.grow(2)
 			var box: PixelBox = _node_done if node.done else (_boss_box if node.kind == "boss" else (_node_hot if hot else _node_box))
 			box.draw(ci, r)
-			var icon: int = {"battle": RemorseGame.PAWN, "elite": RemorseGame.KNIGHT, "boss": RemorseGame.KING}[node.kind]
+			var info := _kind_info(node.kind)
 			var sc := 2.0 if node.kind == "boss" else 1.0
 			var shade := Color(0.6, 0.5, 0.55) if node.done else Color.WHITE
-			draw_set_transform(r.get_center() - Vector2(16, 18) * sc, 0.0, Vector2(sc, sc))
-			draw_texture_rect_region(TEX_PIECES, Rect2(0, 0, 32, 32), Rect2((icon - 1) * 32, 32, 32, 32), shade)
-			draw_set_transform_matrix(Transform2D.IDENTITY)
+			v.draw_set_transform(r.get_center() - Vector2(16, 18) * sc, 0.0, Vector2(sc, sc))
+			v.draw_texture_rect_region(TEX_PIECES, Rect2(0, 0, 32, 32), Rect2((info[0] - 1) * 32, 32, 32, 32), shade)
+			v.draw_set_transform_matrix(Transform2D.IDENTITY)
 			if can:
-				UI.pixel_frame(self, r.grow(3), Color(UI.GOLD, 0.4 + 0.6 * pulse), 2)
+				UI.pixel_frame(v, r.grow(3), Color(UI.GOLD, 0.4 + 0.6 * pulse), 2)
 			if here:
-				UI.pixel_frame(self, r.grow(3), UI.CREAM, 2)
+				UI.pixel_frame(v, r.grow(3), UI.CREAM, 2)
 
-	# exército
+	# setas quando há mais mapa para cima ou para baixo
+	if scroll < _max_scroll() - 2:
+		_arrow(v, Vector2(VIEW.size.x / 2, 6), -1)
+	if scroll > 2:
+		_arrow(v, Vector2(VIEW.size.x / 2, VIEW.size.y - 6), 1)
+
+
+func _arrow(v: Control, at: Vector2, dir: int) -> void:
+	var bob := roundf(sin(anim_t * 4.0) * 2.0) * -dir
+	for k in 4:
+		v.draw_rect(Rect2(at + Vector2(-k - 1, (k * dir) + bob), Vector2(k * 2 + 3, 1)), UI.CREAM)
+
+
+func _draw() -> void:
+	if not Run.active():
+		return
+	var ci := get_canvas_item()
+	var f := UI.font()
+	var d: Dictionary = Run.data
+
+	# moldura da janela do mapa
+	var frame := VIEW.grow(4)
+	draw_rect(frame, UI.INK)
+	UI.pixel_frame(self, frame, UI.WINE, 2)
+
+	# título
+	var plate := Rect2(220, 8, 200, 30)
+	UI.plaque_box().draw(ci, plate)
+	draw_string(f, plate.position + Vector2(0, 20), Run.ACT_TITLE, HORIZONTAL_ALIGNMENT_CENTER, plate.size.x,
+		UI.FS_TEXT, UI.INK)
+
+	# exército (coluna da esquerda)
 	_panel.draw(ci, ARMY_BOX)
-	var army_plate := Rect2(ARMY_BOX.position.x + 12, ARMY_BOX.position.y - 10, 150, 24)
-	UI.plaque_box().draw(ci, army_plate)
-	draw_string(f, army_plate.position + Vector2(0, 17), "Seu exército (%d)" % d.army.size(),
-		HORIZONTAL_ALIGNMENT_CENTER, army_plate.size.x, UI.FS_TEXT, UI.INK)
+	var ap := Rect2(ARMY_BOX.position.x + 8, ARMY_BOX.position.y - 8, ARMY_BOX.size.x - 16, 22)
+	UI.plaque_box().draw(ci, ap)
+	draw_string(f, ap.position + Vector2(0, 16), "Exército (%d)" % d.army.size(), HORIZONTAL_ALIGNMENT_CENTER,
+		ap.size.x, UI.FS_UI, UI.INK)
 	for i in d.army.size():
 		var u: Dictionary = d.army[i]
 		var p := _unit_pos(i)
@@ -251,28 +369,82 @@ func _draw() -> void:
 		UI.draw_piece(self, u.type, RemorseGame.WHITE, p)
 		if u.guilty:
 			draw_texture_rect_region(TEX_ICONS, Rect2(p + Vector2(23, 1), Vector2(7, 10)), Rect2(30, 0, 7, 10))
-	if hovered_unit >= 0 and hovered_unit < d.army.size():
-		var u: Dictionary = d.army[hovered_unit]
-		var label := "%s, %s%s" % [u.name, RemorseGame.NAME_PT[u.type], " (culpado)" if u.guilty else ""]
-		if u.type == RemorseGame.KING:
-			label = "O Rei. Nunca sente culpa."
-		var p := _unit_pos(hovered_unit)
-		var w := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_TEXT).x + 20
-		var tp := Vector2(clampf(p.x + 16 - w / 2, 8, 632 - w), p.y - 34)
-		UI.plaque_box().draw(ci, Rect2(tp, Vector2(w, 26)))
-		draw_string(f, tp + Vector2(0, 18), label, HORIZONTAL_ALIGNMENT_CENTER, w, UI.FS_TEXT, UI.INK)
 
-	# dica do nó sob o mouse
+	# resumo (coluna da direita)
+	_panel.draw(ci, INFO_BOX)
+	var ip := Rect2(INFO_BOX.position.x + 8, INFO_BOX.position.y - 8, INFO_BOX.size.x - 16, 22)
+	UI.plaque_box().draw(ci, ip)
+	draw_string(f, ip.position + Vector2(0, 16), "Campanha", HORIZONTAL_ALIGNMENT_CENTER, ip.size.x, UI.FS_UI, UI.INK)
+	var x0 := INFO_BOX.position.x + 10
+	var y := INFO_BOX.position.y + 34
+	var guilty := 0
+	for u in d.army:
+		if u.guilty:
+			guilty += 1
+	for line in [["vitórias", str(d.wins)], ["caídos", str(d.fallen.size())], ["culpados", str(guilty)]]:
+		draw_string(f, Vector2(x0, y), line[0], HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_UI, UI.ROSE_L)
+		UI.outlined(self, Vector2(x0, y), line[1], UI.FS_UI, UI.CREAM, INFO_BOX.size.x - 20, HORIZONTAL_ALIGNMENT_RIGHT, 4)
+		y += 18
+	# chefe e poder
+	y += 8
+	draw_rect(Rect2(x0, y - 12, INFO_BOX.size.x - 20, 1), UI.WINE)
+	y += 6
+	draw_string(f, Vector2(x0, y), "chefe", HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_UI, UI.ROSE_L)
+	y += 18
+	UI.outlined(self, Vector2(x0, y), Run.BOSS_NAME, UI.FS_UI, UI.CREAM, -1, HORIZONTAL_ALIGNMENT_LEFT, 4)
+	y += 20
+	var pw: Array = Run.boss_power()
+	var gp := Rect2(x0 - 2, y - 14, INFO_BOX.size.x - 16, 22)
+	UI.plaque_box(UI.GOLD).draw(ci, gp)
+	draw_string(f, gp.position + Vector2(0, 15), pw[0], HORIZONTAL_ALIGNMENT_CENTER, gp.size.x, UI.FS_UI, UI.INK)
+	y += 24
+	draw_multiline_string(f, Vector2(x0, y), pw[1], HORIZONTAL_ALIGNMENT_LEFT, INFO_BOX.size.x - 20, UI.FS_SMALL,
+		-1, UI.CREAM)
+	# legenda
+	var ly := INFO_BOX.end.y - 70
+	draw_rect(Rect2(x0, ly - 6, INFO_BOX.size.x - 20, 1), UI.WINE)
+	for k in ["battle", "elite", "boss"]:
+		var info := _kind_info(k)
+		draw_set_transform(Vector2(x0, ly - 2), 0.0, Vector2(0.5, 0.5))
+		draw_texture_rect_region(TEX_PIECES, Rect2(0, 0, 32, 32), Rect2((info[0] - 1) * 32, 32, 32, 32))
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+		draw_string(f, Vector2(x0 + 20, ly + 11), info[1] if k != "boss" else "Chefe", HORIZONTAL_ALIGNMENT_LEFT,
+			-1, UI.FS_UI, UI.CREAM)
+		ly += 20
+
+
+
+## Dicas (nó e soldado sob o mouse), num filho desenhado por cima do mapa.
+func _draw_tips() -> void:
+	if not Run.active() or layer_overlay != null:
+		return
+	var c := _tips
+	var ci := c.get_canvas_item()
+	var f := UI.font()
+	var d: Dictionary = Run.data
 	if not hovered.is_empty():
-		var node: Dictionary = map[hovered[0]][hovered[1]]
-		var title: String = {"battle": "Escaramuça", "elite": "Tropa de elite", "boss": Run.BOSS_NAME}[node.kind]
+		var node: Dictionary = d.map[hovered[0]][hovered[1]]
+		var title: String = _kind_info(node.kind)[1]
 		var tip := "%s  -  %d peças inimigas" % [title, node.enemy.size()]
 		if node.kind == "boss":
 			tip = "%s  -  poder: %s" % [title, Run.boss_power()[0]]
 		if node.done:
 			tip = title + "  (vencida)"
 		var r := _node_rect(hovered[0], hovered[1])
-		var w := f.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_TEXT).x + 24
-		var tp := Vector2(clampf(r.get_center().x - w / 2, 8, 632 - w), r.end.y + 8)
+		r.position += VIEW.position
+		var w := f.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_UI).x + 20
+		var tp := Vector2(clampf(r.get_center().x - w / 2, 8, 632 - w), r.position.y - 32)
+		if tp.y < 40:
+			tp.y = r.end.y + 6
 		UI.plaque_box().draw(ci, Rect2(tp, Vector2(w, 26)))
-		draw_string(f, tp + Vector2(0, 18), tip, HORIZONTAL_ALIGNMENT_CENTER, w, UI.FS_TEXT, UI.INK)
+		c.draw_string(f, tp + Vector2(0, 17), tip, HORIZONTAL_ALIGNMENT_CENTER, w, UI.FS_UI, UI.INK)
+	if hovered_unit >= 0 and hovered_unit < d.army.size():
+		var u: Dictionary = d.army[hovered_unit]
+		var label := "%s, %s%s" % [u.name, RemorseGame.NAME_PT[u.type], " (culpado)" if u.guilty else ""]
+		if u.type == RemorseGame.KING:
+			label = "O Rei. Nunca sente culpa."
+		var p := _unit_pos(hovered_unit)
+		var w := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_UI).x + 18
+		var tp := Vector2(clampf(p.x + 16 - w / 2, 8, 632 - w), p.y - 30)
+		UI.plaque_box().draw(ci, Rect2(tp, Vector2(w, 26)))
+		c.draw_string(f, tp + Vector2(0, 17), label, HORIZONTAL_ALIGNMENT_CENTER, w, UI.FS_UI, UI.INK)
