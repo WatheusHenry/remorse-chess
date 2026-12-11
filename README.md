@@ -118,6 +118,7 @@ Como culpadas dão xeque, a peça que captura (e fica culpada) ainda pode dar xe
 
 ## Publicar (itch.io)
 - `export_presets.cfg` tem três versões: **Web** (sem threads, roda em qualquer navegador, sem precisar de SharedArrayBuffer), **Windows** e **Linux** (um arquivo só cada).
+- **Automático:** a cada push no `main` que mexa no jogo, o GitHub Actions (`.github/workflows/itch.yml`) roda os testes, exporta e envia ao itch.io com o butler. Configuração (chave da API e nome do jogo) em `docs/itch/AUTOMACAO.md`. O mesmo build roda local com `python3 tools/fetch_godot.py` e `tools/ci.sh ~/.cache/remorse-godot/godot`.
 - `tools/export.sh [godot]` gera tudo em `dist/` (ignorado pelo git) e já compacta: `remorse-web.zip`, `remorse-windows.zip`, `remorse-linux.zip`. Precisa dos export templates 4.8 (no editor: Editor → Manage Export Templates).
 - `docs/itch/PAGINA.md`: passo a passo da página, com os textos em português e inglês, tags e configurações; capa em `docs/itch/capa.png`, banner e fundo da página em `docs/itch/banner.png` e `fundo.png` (gerados por `tools/gen_itch_art.tscn`), capturas em `docs/` e `docs/itch/`.
 - `docs/itch/PERFIL.md`: o seu perfil de criador no itch (avatar, banner com o nome, fundo, cores e um texto de apresentação), com as imagens em `docs/itch/perfil/`. O nome sai de `tools/gen_logo.py "NOME|SOBRENOME" docs/itch/perfil/nome.png 3`, com o mesmo alfabeto do logo.

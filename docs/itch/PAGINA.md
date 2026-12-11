@@ -4,6 +4,9 @@ Tudo pronto para colar: arquivos, imagens e textos. Siga na ordem.
 
 ## 1. Os arquivos
 
+Depois da primeira vez, dá para deixar o envio automático: cada push no `main` testa, exporta e publica
+sozinho (veja `AUTOMACAO.md`). Para enviar à mão:
+
 Gere os zips com `tools/export.sh` (ou no editor: Project > Export > Export All, depois compacte cada pasta de `dist/`).
 O script deixa em `dist/`:
 

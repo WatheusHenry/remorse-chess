@@ -1,0 +1,74 @@
+# A cada push no main que mexa no jogo: testa, exporta (web, Windows, Linux) e publica no itch.io.
+# Configuração (uma vez só): docs/itch/AUTOMACAO.md
+#   segredo  BUTLER_API_KEY  chave da API do itch (itch.io/user/settings/api-keys)
+#   variável ITCH_GAME       usuario/jogo, como no endereço usuario.itch.io/jogo
+# Sem os dois, o build roda do mesmo jeito e os zips ficam na aba Actions, só não vão para o itch.
+name: Build e itch.io
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - "scenes/**"
+      - "assets/**"
+      - "shaders/**"
+      - "tests/**"
+      - "project.godot"
+      - "export_presets.cfg"
+      - "tools/ci.sh"
+      - "tools/export.sh"
+      - "tools/fetch_godot.py"
+      - ".github/workflows/itch.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: itch
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+      ITCH_GAME: ${{ vars.ITCH_GAME }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Cache do Godot e dos templates
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/remorse-godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ hashFiles('tools/fetch_godot.py') }}
+
+      - name: Baixar Godot e templates
+        run: python3 tools/fetch_godot.py
+
+      - name: Testar e exportar
+        run: tools/ci.sh ~/.cache/remorse-godot/godot
+
+      - name: Guardar os zips
+        uses: actions/upload-artifact@v4
+        with:
+          name: remorse-builds
+          path: dist/*.zip
+          retention-days: 14
+
+      - name: Publicar no itch.io
+        if: env.BUTLER_API_KEY != '' && env.ITCH_GAME != ''
+        run: |
+          curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d butler
+          chmod +x butler/butler
+          VER="$(grep -oP 'VERSION := "v\K[^"]+' scripts/menu.gd)-${GITHUB_SHA::7}"
+          echo "versão $VER -> $ITCH_GAME"
+          butler/butler push dist/web "$ITCH_GAME:html5" --userversion "$VER" --if-changed
+          butler/butler push dist/windows "$ITCH_GAME:windows" --userversion "$VER" --if-changed
+          butler/butler push dist/linux "$ITCH_GAME:linux" --userversion "$VER" --if-changed --fix-permissions
+
+      - name: Aviso
+        if: env.BUTLER_API_KEY == '' || env.ITCH_GAME == ''
+        run: echo "::notice::Build e testes ok, mas nada foi enviado ao itch.io. Falta o segredo BUTLER_API_KEY ou a variável ITCH_GAME (veja docs/itch/AUTOMACAO.md)."
