@@ -17,6 +17,11 @@ Imagens (nesta pasta e em `docs/`):
 - Capa (Cover image, 630×500): `docs/itch/capa.png`
 - Capturas (Screenshots), nesta ordem: `docs/screenshot.png`, `docs/itch/prologo.png`, `docs/mapa.png`,
   `docs/itch/tropa.png`, `docs/batalha.png`, `docs/itch/dialogo.png`
+- Banner do topo da página (960×320): `docs/itch/banner.png`
+- Fundo da página (1920×1080): `docs/itch/fundo.png`
+
+Banner e fundo saem de `tools/gen_itch_art.tscn` (desenhados com as mesmas peças e o mapa do jogo):
+`godot --path . res://tools/gen_itch_art.tscn` regera os dois e fecha sozinho.
 
 ## 2. Criar o projeto
 
@@ -57,8 +62,15 @@ itch.io > seu perfil > **Upload new project**. Campos:
 - **Visibility & access:** comece em **Draft**, teste a página, depois **Restricted** (com senha, para amigos
   testarem) ou direto **Public**.
 
-### Cores da página (Edit theme, opcional)
-Combina com o jogo:
+### Visual da página (Edit theme)
+Na página do jogo, clique em **Edit theme** (barra no topo, depois de salvar o projeto):
+- **Banner**: envie `docs/itch/banner.png` (960 px, a largura da coluna do itch). Ele já tem o logo;
+  se o nome continuar aparecendo em texto embaixo, esconda o título nas opções do tema.
+- **Background**: envie `docs/itch/fundo.png`, sem repetir e centralizado no topo
+  (as bordas e o pé da imagem terminam em `#1a0d14`, a mesma cor do fundo, então não aparece emenda).
+  Em telas de 1366 px aparecem os castelos, as luas e as peças das bordas; nas largas, o resto.
+
+Cores que combinam com o jogo:
 - Fundo: `#1a0d14` · Fundo do conteúdo: `#3a1a2a`
 - Texto: `#f3e2c3` · Links: `#e0405a` · Botões: `#b45a6b`
 - Fonte: uma "pixel" da lista (ex.: Pixelify Sans) ou a padrão

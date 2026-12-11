@@ -119,7 +119,7 @@ Como culpadas dão xeque, a peça que captura (e fica culpada) ainda pode dar xe
 ## Publicar (itch.io)
 - `export_presets.cfg` tem três versões: **Web** (sem threads, roda em qualquer navegador, sem precisar de SharedArrayBuffer), **Windows** e **Linux** (um arquivo só cada).
 - `tools/export.sh [godot]` gera tudo em `dist/` (ignorado pelo git) e já compacta: `remorse-web.zip`, `remorse-windows.zip`, `remorse-linux.zip`. Precisa dos export templates 4.8 (no editor: Editor → Manage Export Templates).
-- `docs/itch/PAGINA.md`: passo a passo da página, com os textos em português e inglês, tags e configurações; capa em `docs/itch/capa.png` e capturas em `docs/` e `docs/itch/`.
+- `docs/itch/PAGINA.md`: passo a passo da página, com os textos em português e inglês, tags e configurações; capa em `docs/itch/capa.png`, banner e fundo da página em `docs/itch/banner.png` e `fundo.png` (gerados por `tools/gen_itch_art.tscn`), capturas em `docs/` e `docs/itch/`.
 - Ícone do jogo: `tools/gen_icon.py` → `assets/sprites/icon.png`. Na versão web o botão "Sair" some (é só fechar a aba).
 
 ## Estrutura
