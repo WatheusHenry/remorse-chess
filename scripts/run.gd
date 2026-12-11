@@ -32,6 +32,21 @@ const BOSS_POWERS := {
 }
 const REINFORCE_EVERY := 5
 
+## Tipos de tropa inimiga: [nome, descrição, peças para sortear, peça-assinatura, camada mínima].
+## A assinatura entra primeiro (se couber no orçamento) e é o que aparece no mapa.
+const TROOPS := {
+	"patrulha": ["Patrulha", "Peões em fileira, com um cavalo de olho.", [P, P, P, N], N, 0],
+	"cavalaria": ["Cavalaria", "Cavalos pulam por cima da sua linha de peões.", [N, N, N, P], N, 0],
+	"clerigos": ["Clérigos", "Os bispos deles absolvem os culpados deles.", [B, B, B, P], B, 0],
+	"muralha": ["Muralha", "Torres atrás de uma parede de peões.", [R, P, P, P], R, 2],
+	"vanguarda": ["Vanguarda", "Tropa mista: um pouco de cada peça.", [P, N, B, R], -1, 3],
+	"guarda": ["Guarda Cinzenta", "A guarda do General: peças pesadas e, mais à frente, a dama.",
+		[N, B, R, R, Q], R, 99],
+}
+## Força (material, sem o rei) das tropas comuns em cada camada; a elite ganha ELITE_BONUS.
+const BUDGET := [5, 6, 8, 9, 11, 12, 14, 15, 17]
+const ELITE_BONUS := 5
+
 ## Paradas no caminho (nós sem batalha)
 const STOPS := ["chapel", "shop", "grave", "tavern"]
 const SOBER_PRICE := 2      ## taverna: pagar café para o recruta chegar sóbrio
@@ -147,20 +162,23 @@ func _gen_map(rng: RandomNumberGenerator) -> void:
 				kind = _roll_stop(rng, layer)
 			# posição orgânica: espalhado na largura, com um pouco de ruído
 			var x := (i + 0.5) / n + rng.randf_range(-0.15, 0.15) / n
+			var troop := _roll_troop(rng, layer, kind)
 			nodes.append({"kind": kind, "done": false, "links": [], "x": clampf(x, 0.08, 0.92),
-				"dy": rng.randf_range(-7, 7), "enemy": _gen_enemy(rng, layer, kind), "ai": _ai_for(layer, kind)})
+				"dy": rng.randf_range(-7, 7), "troop": troop, "enemy": _gen_enemy(rng, layer, kind, troop),
+				"ai": _ai_for(layer, kind)})
 		# toda camada larga tem pelo menos uma batalha (o ouro vem delas)
 		var fights := nodes.filter(func(nd): return nd.kind in ["battle", "elite"])
 		if fights.is_empty():
-			nodes[0].kind = "battle"
+			_make_battle(rng, nodes[0], layer)
 		# antes do chefe sempre há uma capela no caminho
 		if layer == LAYERS - 1:
 			nodes[rng.randi() % n].kind = "chapel"
 			if nodes.filter(func(nd): return nd.kind in ["battle", "elite"]).is_empty():
-				nodes[0 if nodes[0].kind != "chapel" else 1].kind = "battle"
+				_make_battle(rng, nodes[0 if nodes[0].kind != "chapel" else 1], layer)
 		for nd in nodes:
 			if nd.kind in STOPS:
 				nd.enemy = []
+				nd.troop = ""
 				nd.ai = 0
 			if nd.kind == "shop":
 				nd.stock = _roll_stock(rng, layer)
@@ -219,20 +237,78 @@ func _ai_for(layer: int, kind: String) -> int:
 	return 0 if layer < 4 else 1
 
 
-## Exército inimigo por "orçamento" de material, que cresce a cada camada.
-func _gen_enemy(rng: RandomNumberGenerator, layer: int, kind: String) -> Array:
-	var budget := 4 + int(layer * 1.6) + (5 if kind == "elite" else 0)
+## Um nó que era parada vira batalha comum (com tropa e exército novos).
+func _make_battle(rng: RandomNumberGenerator, nd: Dictionary, layer: int) -> void:
+	nd.kind = "battle"
+	nd.troop = _roll_troop(rng, layer, "battle")
+	nd.enemy = _gen_enemy(rng, layer, "battle", nd.troop)
+	nd.ai = _ai_for(layer, "battle")
+
+
+## Tipo de tropa de uma batalha: elite é sempre a Guarda Cinzenta.
+func _roll_troop(rng: RandomNumberGenerator, layer: int, kind: String) -> String:
+	if kind == "elite":
+		return "guarda"
+	var pool: Array = TROOPS.keys().filter(func(k): return TROOPS[k][4] <= layer)
+	return pool[rng.randi() % pool.size()]
+
+
+static func budget(layer: int, kind: String) -> int:
+	return BUDGET[clampi(layer, 0, BUDGET.size() - 1)] + (ELITE_BONUS if kind == "elite" else 0)
+
+
+## Exército inimigo: dois peões, a peça-assinatura da tropa e o resto sorteado do jeito
+## dela até gastar o orçamento da camada (sobra vira peão).
+func _gen_enemy(rng: RandomNumberGenerator, layer: int, kind: String, troop := "patrulha") -> Array:
+	var tr: Array = TROOPS.get(troop, TROOPS.patrulha)
+	var left := budget(layer, kind)
 	var out: Array = [P, P]
-	budget -= 2
-	var options := [P, P, P, N, B, R] if layer < 4 else [P, P, N, B, R, R, Q]
+	left -= 2
+	var sig: int = tr[3]
+	if troop == "guarda" and layer >= 5:
+		sig = Q
+	if sig > 0 and VALUE[sig] <= left:
+		out.append(sig)
+		left -= VALUE[sig]
+	var options: Array = tr[2]
 	var tries := 0
-	while budget > 0 and tries < 50 and out.size() < MAX_ARMY:
+	while left > 0 and tries < 60 and out.size() < MAX_ARMY:
 		tries += 1
 		var t: int = options[rng.randi() % options.size()]
-		if VALUE[t] <= budget:
+		if (t == Q and out.has(Q)) or (t == P and out.count(P) >= 8):
+			continue   # no máximo uma dama e uma fileira de peões
+		if VALUE[t] <= left:
 			out.append(t)
-			budget -= VALUE[t]
+			left -= VALUE[t]
+	while left > 0 and out.count(P) < 8 and out.size() < MAX_ARMY:
+		out.append(P)
+		left -= 1
 	return out
+
+
+## Material de uma lista de tipos (sem o rei).
+static func material(types: Array) -> int:
+	var total := 0
+	for t in types:
+		total += VALUE.get(t, 0)
+	return total
+
+
+## Nome da tropa de uma batalha ("" para paradas e saves antigos sem tropa).
+static func troop_name(node: Dictionary) -> String:
+	var k: String = node.get("troop", "")
+	return TROOPS[k][0] if TROOPS.has(k) else ""
+
+
+## Força da tropa comparada com o seu exército (material, sem os reis).
+func strength_word(node: Dictionary) -> String:
+	var mine := 0
+	for u in data.army:
+		mine += VALUE.get(u.type, 0)
+	var ratio := float(material(node.enemy)) / maxf(1.0, mine)
+	if ratio < 0.75:
+		return "mais fraca que você"
+	return "parelha com você" if ratio <= 1.15 else "mais forte que você"
 
 
 # ---------------------------------------------------------------- mapa

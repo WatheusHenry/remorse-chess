@@ -4,8 +4,10 @@ extends Node
 const TRACKS := {
 	"menu": preload("res://assets/music/menu.ogg"),
 	"game": preload("res://assets/music/game.ogg"),
+	"map": preload("res://assets/music/map.ogg"),     ## A Estrada (mapa da campanha)
+	"boss": preload("res://assets/music/boss.ogg"),   ## O General Cinzento (batalha do chefe)
 }
-const TRACK_GAIN := {"menu": 0.8, "game": 1.0}   ## equaliza o volume percebido das faixas
+const TRACK_GAIN := {"menu": 0.8, "game": 1.0, "map": 1.0, "boss": 0.95}   ## equaliza o volume percebido das faixas
 const FADE := 1.2
 const SILENT_DB := -60.0
 

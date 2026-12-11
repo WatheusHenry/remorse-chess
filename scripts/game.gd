@@ -85,7 +85,6 @@ func _ready() -> void:
 	theme = UI.theme()
 	bg = HalftoneBg.new()
 	add_child(bg)
-	Music.play("game")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
@@ -104,6 +103,7 @@ func _ready() -> void:
 	_mat_box = PixelBox.make(UI.PLUM, {"rim": UI.WINE, "rim_width": 2, "shadow": 6, "corner": 6,
 		"depth": 6, "depth_color": UI.INK})
 	_setup_match()
+	Music.play("boss" if run_mode and Run.battle_node().get("kind", "") == "boss" else "game")
 	if not Settings.onboarded:
 		# primeira partida: tutorial antes de começar (a IA espera, como na pausa)
 		Settings.set_value("onboarded", true)

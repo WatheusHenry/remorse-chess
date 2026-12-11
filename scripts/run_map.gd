@@ -45,7 +45,7 @@ func _ready() -> void:
 	theme = UI.theme()
 	var bg := HalftoneBg.new()
 	add_child(bg)
-	Music.play("menu")
+	Music.play("map")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	if not Run.active() and not Run.load_save():
@@ -349,12 +349,16 @@ func _formation(layer: int, i: int) -> void:
 	var node: Dictionary = Run.data.map[layer][i]
 	var vb := UI.overlay(self, "Formação", 330)
 	layer_overlay = vb.get_meta("overlay")
-	var info := "%s  -  %d peças inimigas" % [_kind_name(node.kind), node.enemy.size() + 1]
+	var info := "%s  -  %d peças, %s" % [_battle_title(node), node.enemy.size() + 1, Run.strength_word(node)]
 	if node.kind == "boss":
 		info = "%s  -  poder: %s" % [Run.BOSS_NAME, Run.boss_power()[0]]
 	var il := UI.label(info, UI.FS_UI, UI.GOLD)
 	il.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(il)
+	if Run.TROOPS.has(node.get("troop", "")):
+		var tl := _wrap_label(Run.TROOPS[node.troop][1], UI.CREAM, 300, UI.FS_SMALL)
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vb.add_child(tl)
 	var help := _wrap_label("Clique numa peça e depois na casa nova (ou arraste). Só as 2 primeiras fileiras; "
 		+ "o inimigo você só vê quando a batalha começar.", UI.C_DIM, 300, UI.FS_SMALL)
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -599,6 +603,9 @@ func _draw_squad(v: Control, node: Dictionary, c: Vector2, lift: float, shade: C
 	elif sq.size() == 1:
 		spots = [Vector2(0, 0)]
 	var base := c + Vector2(0, lift)
+	if node.done:
+		_draw_fallen_squad(v, node, sq, base)
+		return
 	if node.kind == "elite":
 		# estandarte vermelho fincado atrás da tropa
 		var pole := base + Vector2(-27, -44)
@@ -619,6 +626,30 @@ func _draw_squad(v: Control, node: Dictionary, c: Vector2, lift: float, shade: C
 	v.draw_circle(bp, 6, (UI.RED if node.kind == "elite" else UI.WINE) * shade)
 	var f := UI.font()
 	v.draw_string(f, bp + Vector2(-8, 4), str(n), HORIZONTAL_ALIGNMENT_CENTER, 16, UI.FS_SMALL, UI.CREAM_L * shade)
+
+
+## Tropa vencida: as peças tombadas no chão, apagadas, sem selo; a elite deixa o
+## estandarte caído.
+func _draw_fallen_squad(v: Control, node: Dictionary, sq: Array, base: Vector2) -> void:
+	var shade := Color(0.82, 0.72, 0.78)
+	if node.kind == "elite":
+		var pole := (base + Vector2(-34, 6)).round()
+		v.draw_rect(Rect2(pole - Vector2(1, 1), Vector2(38, 4)), UI.INK)
+		v.draw_rect(Rect2(pole, Vector2(36, 2)), Color("#8a5a3c") * shade)
+		var flag := PackedVector2Array([pole + Vector2(1, -1), pole + Vector2(5, -13), pole + Vector2(9, -1)])
+		v.draw_colored_polygon(flag, UI.RED * shade)
+	# uma pilha à esquerda (o rei do jogador fica à direita do ponto), de trás para a frente
+	var pile: Array = [[Vector2(-12, -4)], [Vector2(-26, -4), Vector2(-4, -4)],
+		[Vector2(-18, -11), Vector2(-30, -1), Vector2(-6, -1)],
+		[Vector2(-18, -11), Vector2(4, -11), Vector2(-30, -1), Vector2(-6, -1)]][sq.size() - 1]
+	for k in sq.size():
+		var p: Vector2 = (base + pile[k]).round()
+		var side := 1.0 if k % 2 == 0 else -1.0
+		# deitada: gira 90° em volta do centro do sprite, com a base para um lado
+		v.draw_set_transform(p + Vector2(0, -6), side * PI / 2.0, Vector2.ONE)
+		v.draw_texture_rect_region(UI.TEX_PIECES, Rect2(Vector2(-16, -16), Vector2(32, 32)),
+			Rect2((sq[k] - 1) * 32, 32, 32, 32), shade)
+		v.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 func _unit_pos(i: int) -> Vector2:
@@ -749,6 +780,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 # ---------------------------------------------------------------- desenho
+
+## "Escaramuça: Cavalaria", "Tropa de elite: Guarda Cinzenta" (saves antigos: só o tipo).
+func _battle_title(node: Dictionary) -> String:
+	var tn := Run.troop_name(node)
+	return _kind_name(node.kind) if tn == "" else "%s: %s" % [_kind_name(node.kind), tn]
+
 
 func _kind_name(kind: String) -> String:
 	return {"battle": "Escaramuça", "elite": "Tropa de elite", "boss": Run.BOSS_NAME, "chapel": "Capela",
@@ -1029,18 +1066,26 @@ func _draw_tips() -> void:
 	if not hovered.is_empty():
 		var node: Dictionary = d.map[hovered[0]][hovered[1]]
 		var title := _kind_name(node.kind)
-		var tip := "%s  -  %d peças inimigas" % [title, node.enemy.size() + 1]
+		var tip := "%s  -  %d peças, %s" % [_battle_title(node), node.enemy.size() + 1, Run.strength_word(node)]
+		var sub := ""
+		if Run.TROOPS.has(node.get("troop", "")):
+			sub = Run.TROOPS[node.troop][1]
 		if node.kind == "boss":
 			tip = "%s  -  poder: %s" % [title, Run.boss_power()[0]]
 		elif node.kind in Run.STOPS:
 			tip = TIP[node.kind]
 		if node.done:
-			tip = title + "  (já passou por aqui)"
+			tip = (_battle_title(node) if node.kind in ["battle", "elite"] else title) \
+				+ ("  -  derrotada" if node.kind in ["battle", "elite"] else "  (já passou por aqui)")
+			sub = ""
 		elif d.get("blocked", []) == hovered:
-			tip = title + "  -  o inimigo barra o caminho"
+			tip = _battle_title(node) + "  -  o inimigo barra o caminho"
+		if node.kind == "boss" or node.kind in Run.STOPS:
+			sub = ""
 		var r := _node_rect(hovered[0], hovered[1])
 		r.position += VIEW.position
-		_tip(tip, Vector2(r.get_center().x, r.position.y - 30), Vector2(r.get_center().x, r.end.y + 6))
+		var th := 26.0 if sub == "" else 40.0
+		_tip(tip, Vector2(r.get_center().x, r.position.y - th - 4), Vector2(r.get_center().x, r.end.y + 6), sub)
 	var relics: Array = d.get("relics", [])
 	if hovered_relic >= 0 and hovered_relic < relics.size():
 		var rel: Array = Run.RELICS[relics[hovered_relic]]
@@ -1061,16 +1106,24 @@ func _draw_tips() -> void:
 		_tip("Ouro: ganho nas vitórias, gasto no mercado e na taverna", Vector2(GOLD_BOX.get_center().x + 80, GOLD_BOX.end.y + 6), Vector2.ZERO)
 
 
-## Plaquinha de dica centrada em x; usa `alt` se não couber em cima.
-func _tip(text: String, at: Vector2, alt: Vector2) -> void:
+## Plaquinha de dica centrada em x; usa `alt` se não couber em cima. `sub` é uma segunda
+## linha menor (a descrição da tropa).
+func _tip(text: String, at: Vector2, alt: Vector2, sub := "") -> void:
 	var c := _tips
-	var ci := c.get_canvas_item()
 	var f := UI.font()
 	var w := UI.plaque_width(text, UI.FS_UI, 24)
+	if sub != "":
+		w = maxf(w, UI.plaque_width(sub, UI.FS_SMALL, 24))
 	var tp := Vector2(clampf(at.x - w / 2, 8, 632 - w), at.y)
 	if tp.y < 40 and alt != Vector2.ZERO:
 		tp.y = alt.y
-	UI.draw_plaque(c, Rect2(tp.round(), Vector2(w, 26)), text)
+	if sub == "":
+		UI.draw_plaque(c, Rect2(tp.round(), Vector2(w, 26)), text)
+		return
+	var r := Rect2(tp.round(), Vector2(w, 40))
+	UI.plaque_box().draw(c.get_canvas_item(), r)
+	c.draw_string(f, r.position + Vector2(0, 15), text, HORIZONTAL_ALIGNMENT_CENTER, w, UI.FS_UI, UI.INK)
+	c.draw_string(f, r.position + Vector2(0, 29), sub, HORIZONTAL_ALIGNMENT_CENTER, w, UI.FS_SMALL, UI.WINE)
 
 
 ## Cena ilustrada das paradas: a construção em 2x num cantinho com árvores e chão.

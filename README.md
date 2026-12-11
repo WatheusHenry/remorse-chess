@@ -26,7 +26,10 @@ Aurélio, rei de Alvor, nunca tinha perdido uma batalha, e de tanto vencer ficou
   - Você começa com o rei Aurélio, o bispo **Abade**, Cavalo, Torre e 3 peões, cada soldado com nome (passe o mouse para ver).
   - **Morte permanente:** quem é capturado sai da campanha. **A culpa continua** de uma batalha para a outra; peão promovido continua promovido.
   - **Mapa vertical:** começa embaixo e sobe por 9 camadas até o chefe no topo (role com a roda do mouse, arrastando ou com ↑/↓). Cada campanha sorteia um mapa diferente: 2 começos, 2 ou 3 caminhos por camada, posições irregulares e às vezes um gargalo onde todos os caminhos se encontram. À esquerda o exército, com vitórias, caídos e culpados no rodapé; no topo, numa faixa escura, o botão Menu e o ouro (em cima do exército), o título do ato numa faixa de pano e as relíquias à direita. Cada parada tem um desenho próprio (tenda, capela, barraca do mercado, cemitério, taverna, fortaleza do chefe), e o caminho tem árvores, pedras e flores.
-  - Batalhas: escaramuças e tropas de elite (no mapa aparecem as peças inimigas que você vai enfrentar, com o total de peças; a elite leva um estandarte vermelho) e o chefe (fortaleza no topo, com nome e poder ao lado). Vence quem der xeque-mate **ou** deixar o inimigo só com o rei (debandada).
+  - Batalhas: escaramuças e tropas de elite (no mapa aparecem as peças inimigas que você vai enfrentar, com o total de peças; a elite leva um estandarte vermelho) e o chefe (fortaleza no topo, com nome e poder ao lado). Batalha vencida fica com as peças inimigas tombadas no chão.
+  - **Tropas:** cada batalha tem um tipo, que aparece na dica do mapa e na formação, com a descrição e a força comparada com o seu exército (mais fraca, parelha ou mais forte que você):
+    *Patrulha* (peões e um cavalo), *Cavalaria* (cavalos), *Clérigos* (bispos, que absolvem os culpados deles), *Muralha* (torres atrás de peões, a partir da 3ª camada), *Vanguarda* (mista, a partir da 4ª) e, nas elites, a *Guarda Cinzenta* (peças pesadas; a partir da 6ª camada sempre com dama).
+    A força (material, sem o rei) segue uma tabela por camada, `Run.BUDGET` = 5, 6, 8, 9, 11, 12, 14, 15, 17, e a elite ganha +5; o chefe tem 31. Sempre vêm 2 peões e a peça da tropa, o resto é sorteado do jeito dela (no máximo uma dama e 8 peões). Vence quem der xeque-mate **ou** deixar o inimigo só com o rei (debandada).
   - **O chefe sorteia um poder** a cada campanha (aparece no mapa, ao passar o mouse, e é anunciado no começo da luta):
     *Sem Remorso* (as peças dele nunca ficam culpadas), *Peso na Consciência* (suas 3 peças mais fortes começam culpadas),
     *Terror* (quando ele captura, suas peças vizinhas ficam culpadas), *Reforços* (um peão novo a cada 5 lances dele) e
@@ -105,9 +108,11 @@ Como culpadas dão xeque, a peça que captura (e fica culpada) ainda pode dar xe
 - `scripts/sfx.gd` toca os efeitos do lance em sequência (ex.: captura → culpa → xeque) a partir de `RemorseGame.effects`.
 
 ## Música
-- Duas faixas chiptune em loop compostas e sintetizadas por `tools/gen_music.py` (numpy + ffmpeg), sem samples externos:
-  - **Remorso** (menu): lá menor, 70 BPM, melancólica; na repetição entra uma segunda voz.
+- Quatro faixas chiptune em loop compostas e sintetizadas por `tools/gen_music.py` (numpy + ffmpeg), sem samples externos (`python3 tools/gen_music.py map boss` gera só as faixas pedidas):
+  - **Remorso** (menu e história): lá menor, 70 BPM, melancólica; na repetição entra uma segunda voz.
   - **Consciência** (partida): lá menor, 92 BPM, arpejos e bateria leve, discreta para não atrapalhar.
+  - **A Estrada** (mapa da campanha): ré menor, 84 BPM, marcha lenta com caixa e rufos; na repetição entram bumbo e segunda voz.
+  - **O General Cinzento** (batalha do chefe): mi menor, 136 BPM, baixo que não para, riff em semicolcheias e bateria pesada; primeiro a ameaça em notas longas, depois a melodia.
 - A partitura está no script como listas `(nota, duração)`: dá pra mudar melodia, acordes e andamento e gerar de novo.
 - `scripts/music.gd` (autoload) faz crossfade entre as faixas. Em Configurações: música liga/desliga e volume, separado dos efeitos.
 
@@ -116,4 +121,4 @@ Como culpadas dão xeque, a peça que captura (e fica culpada) ainda pode dar xe
 - `scripts/menu.gd`, `scripts/game.gd` — telas de menu e de jogo.
 - `scripts/panels.gd` — painéis de Configurações e Como jogar; `scripts/ui.gd` — tema e componentes pixel art.
 - `scripts/settings.gd`, `scripts/sfx.gd`, `scripts/music.gd`, `scripts/fx.gd` — autoloads de configurações, efeitos, música e filtro/transições.
-- `tests/test_rules.gd`, `tests/test_ai.gd`, `tests/test_run.gd` (campanha: retirada, vitória, empate no chefe) — testes: `godot --headless --path . -s tests/test_rules.gd`
+- `tests/test_rules.gd`, `tests/test_ai.gd`, `tests/test_run.gd` (campanha: retirada, vitória, empate no chefe, tropas e curva de força) — testes: `godot --headless --path . -s tests/test_rules.gd`

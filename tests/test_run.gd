@@ -64,6 +64,54 @@ func _run() -> void:
 	run.end_battle("draw", survivors)
 	check(d.outcome == "" and d.pos == [last - 1, 0], "chefe continua esperando")
 
+	print("== tropas: cada batalha tem tipo, força pela camada e a peça da tropa")
+	var bad_troop := 0
+	var over_budget := 0
+	var no_sig := 0
+	var too_big := 0
+	var kinds := {}
+	var avg := []
+	for layer in run.LAYERS:
+		avg.append([0, 0])
+	for k in 40:
+		run.new_run()
+		for layer in run.LAYERS:
+			for nd in run.data.map[layer]:
+				if not nd.kind in ["battle", "elite"]:
+					continue
+				var troop: String = nd.get("troop", "")
+				kinds[troop] = true
+				if not run.TROOPS.has(troop) or (nd.kind == "elite") != (troop == "guarda"):
+					bad_troop += 1
+					continue
+				var mat: int = run.material(nd.enemy)
+				if mat > run.budget(layer, nd.kind):
+					over_budget += 1
+				var sig: int = run.TROOPS[troop][3]
+				if troop == "guarda" and layer >= 5:
+					sig = RemorseGame.QUEEN
+				if sig > 0 and run.budget(layer, nd.kind) - 2 >= run.VALUE[sig] and not sig in nd.enemy:
+					no_sig += 1
+				if nd.enemy.size() > run.MAX_ARMY or nd.enemy.count(RemorseGame.PAWN) > 8:
+					too_big += 1
+				if nd.kind == "battle":
+					avg[layer][0] += mat
+					avg[layer][1] += 1
+	check(bad_troop == 0, "toda batalha tem tropa (elite = Guarda Cinzenta)")
+	check(over_budget == 0, "nenhuma tropa passa do orçamento da camada")
+	check(no_sig == 0, "a peça da tropa sempre vem quando cabe")
+	check(too_big == 0, "tropas cabem no tabuleiro (até 15 peças, até 8 peões)")
+	check(kinds.size() >= 5, "os tipos de tropa variam (%d tipos em 40 campanhas)" % kinds.size())
+	var curve := []
+	var rising := true
+	for layer in run.LAYERS:
+		var m: float = float(avg[layer][0]) / maxf(1, avg[layer][1])
+		curve.append(snappedf(m, 0.1))
+		if layer > 0 and m < curve[layer - 1] - 0.01:
+			rising = false
+	print("    força média por camada: ", curve)
+	check(rising, "a força média sobe a cada camada")
+
 	# devolve o save do jogador como estava
 	run.data = {}
 	if had_save:

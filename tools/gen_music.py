@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Compõe e sintetiza as músicas chiptune do Remorse Chess (assets/music/*.ogg).
 
-Uso: python3 tools/gen_music.py   (precisa de numpy e ffmpeg com libvorbis)
+Uso: python3 tools/gen_music.py [faixa ...]   (precisa de numpy e ffmpeg com libvorbis)
+     sem argumentos gera todas: menu, game, map, boss.
 
 As músicas são escritas aqui como partitura: (nota, duração em tempos).
 Cada faixa é um loop perfeito: o final das notas que passam do fim do loop
@@ -9,6 +10,7 @@ Cada faixa é um loop perfeito: o final das notas que passam do fim do loop
 """
 import os
 import subprocess
+import sys
 import tempfile
 import wave
 
@@ -35,6 +37,8 @@ def hz(m):
 CHORDS = {  # notas do acorde (MIDI, oitava 3) para baixo e arpejo
     "Am": ["A3", "C4", "E4"], "F": ["F3", "A3", "C4"], "C": ["C3", "E3", "G3"],
     "G": ["G3", "B3", "D4"], "Dm": ["D3", "F3", "A3"], "E": ["E3", "G#3", "B3"],
+    "Bb": ["Bb3", "D4", "F4"], "Gm": ["G3", "Bb3", "D4"], "A": ["A3", "C#4", "E4"],
+    "Em": ["E3", "G3", "B3"], "B": ["B3", "D#4", "F#4"], "D": ["D3", "F#3", "A3"],
 }
 
 # ---------------------------------------------------------------- instrumentos
@@ -227,6 +231,124 @@ def game_theme():
     return tr.render()
 
 
+def map_theme():
+    """'A Estrada': ré menor, marcha lenta de quem carrega o peso pelo caminho.
+    8 compassos x 2: a primeira vez só caixa e baixo; a segunda com segunda voz e bumbo."""
+    global rng
+    rng = np.random.default_rng(3)
+    prog = ["Dm", "Bb", "F", "C", "Dm", "Gm", "A", "A"]
+    mel = [
+        [("D5", 1.5), ("E5", 0.5), ("F5", 1), ("D5", 1)],
+        [("D5", 1), ("C5", 0.5), ("Bb4", 0.5), ("F4", 2)],
+        [("A4", 1), ("C5", 1), ("F5", 1.5), ("E5", 0.5)],
+        [("E5", 1.5), ("D5", 0.5), ("C5", 2)],
+        [("D5", 1.5), ("E5", 0.5), ("F5", 1), ("A5", 1)],
+        [("G5", 1.5), ("F5", 0.5), ("D5", 1), ("Bb4", 1)],
+        [("A4", 1), ("C#5", 1), ("E5", 1), ("G5", 1)],
+        [("F5", 1), ("E5", 1), ("C#5", 2)],
+    ]
+    mel2 = mel[:6] + [
+        [("E5", 1), ("C#5", 1), ("A4", 1), ("C#5", 1)],
+        [("E5", 1.5), ("F5", 0.5), ("E5", 1), ("C#5", 1)],
+    ]
+    harm = [
+        [("A4", 2), ("A4", 2)],
+        [("F4", 2), ("D4", 2)],
+        [("F4", 2), ("A4", 2)],
+        [("G4", 2), ("E4", 2)],
+        [("A4", 2), ("D5", 2)],
+        [("Bb4", 2), ("G4", 2)],
+        [("C#5", 2), ("A4", 2)],
+        [("A4", 2), ("G4", 2)],
+    ]
+    tr = Track(bpm=84, bars=16)
+    for rep in range(2):
+        for bar, chord in enumerate(prog):
+            b0 = (rep * 8 + bar) * 4
+            notes = [midi(n) for n in CHORDS[chord]]
+            root = notes[0] - 12
+            # baixo de marcha: raiz e quinta em semínimas
+            for i, off in enumerate([0, 7, 0, 7]):
+                tr.note(b0 + i, 1, root + off, "tri", vol=0.26, s=0.7, r=0.05, legato=0.7)
+            # acorde quebrado em semínimas, bem baixinho
+            for i, p in enumerate([0, 1, 2, 1]):
+                tr.note(b0 + i, 1, notes[p] + 12, "pulse", vol=0.035, duty=0.125, s=0.3, d=0.12, r=0.04)
+            # caixa de marcha (rufo no fim de cada 2 compassos)
+            tr.snare(b0 + 1, 0.05)
+            tr.snare(b0 + 3, 0.05)
+            tr.snare(b0 + 3.5, 0.03)
+            if bar % 2 == 1:
+                for k in range(4):
+                    tr.snare(b0 + 3.5 + k * 0.125, 0.02 + k * 0.008)
+            if rep == 1:
+                tr.kick(b0, 0.3)
+                tr.kick(b0 + 2, 0.22)
+                tr.melody(b0, harm[bar], vol=0.07, shape="tri", s=0.75, r=0.12)
+            tr.melody(b0, (mel if rep == 0 else mel2)[bar], vol=0.13, duty=0.25 if rep == 0 else 0.5,
+                      vibrato=0.006, s=0.55, r=0.1)
+    return tr.render()
+
+
+def boss_theme():
+    """'O General Cinzento': mi menor, rápido e tenso. Riff em semicolcheias e baixo que não para.
+    8 compassos de ameaça (notas longas) + 8 com a melodia por cima."""
+    global rng
+    rng = np.random.default_rng(5)
+    prog = ["Em", "C", "Am", "B", "Em", "C", "D", "B"]
+    low = [
+        [("B4", 3), ("C5", 1)],
+        [("G4", 4)],
+        [("A4", 2), ("C5", 2)],
+        [("B4", 4)],
+        [("B4", 3), ("C5", 1)],
+        [("E5", 4)],
+        [("D5", 2), ("F#5", 2)],
+        [("D#5", 4)],
+    ]
+    high = [
+        [("E5", 1), ("G5", 1), ("B5", 1.5), ("A5", 0.5)],
+        [("G5", 1), ("E5", 1), ("C5", 2)],
+        [("A5", 1), ("C6", 1), ("B5", 1), ("A5", 1)],
+        [("D#5", 1.5), ("F#5", 0.5), ("B5", 2)],
+        [("E5", 0.5), ("F#5", 0.5), ("G5", 1), ("B5", 1), ("E6", 1)],
+        [("D6", 1), ("C6", 1), ("B5", 1), ("G5", 1)],
+        [("A5", 1), ("F#5", 1), ("D5", 1), ("F#5", 1)],
+        [("B5", 1), ("A5", 0.5), ("G5", 0.5), ("F#5", 1), ("D#5", 1)],
+    ]
+    tr = Track(bpm=136, bars=16)
+    for rep in range(2):
+        for bar, chord in enumerate(prog):
+            b0 = (rep * 8 + bar) * 4
+            notes = [midi(n) for n in CHORDS[chord]]
+            root = notes[0] - 12
+            # baixo em colcheias, com a oitava pulando
+            for i, off in enumerate([0, 0, 12, 0, 0, 12, 0, 7]):
+                tr.note(b0 + i * 0.5, 0.5, root + off, "tri", vol=0.3, s=0.75, r=0.02, legato=0.75)
+            # riff em semicolcheias: raiz, quinta, oitava, quinta
+            for i in range(16):
+                p = [0, 2, 3, 2][i % 4]
+                m = notes[p % 3] + 12 * (p // 3) + 12
+                tr.note(b0 + i * 0.25, 0.25, m, "pulse", vol=0.04 if rep == 0 else 0.05, duty=0.125,
+                        s=0.25, d=0.05, r=0.015)
+            # bateria
+            tr.kick(b0, 0.42)
+            tr.kick(b0 + 1.5, 0.3)
+            tr.kick(b0 + 2, 0.38)
+            tr.snare(b0 + 1, 0.1)
+            tr.snare(b0 + 3, 0.1)
+            if bar % 4 == 3:
+                for k in range(4):
+                    tr.snare(b0 + 3 + k * 0.25, 0.05 + k * 0.02)
+            for i in range(8):
+                tr.hat(b0 + i * 0.5, 0.035 if i % 2 else 0.022)
+            if rep == 0:
+                tr.melody(b0, low[bar], vol=0.11, duty=0.5, vibrato=0.008, s=0.6, r=0.12)
+            else:
+                tr.melody(b0, high[bar], vol=0.13, duty=0.25, vibrato=0.006, s=0.55, r=0.08)
+                tr.melody(b0, low[bar], vol=0.07, shape="tri", s=0.7, r=0.1)
+    return tr.render()
+
+
 # ---------------------------------------------------------------- saída
 
 def export(name, y):
@@ -246,6 +368,8 @@ def export(name, y):
     print(f"{dst}: {len(y) / SR:.1f}s, {os.path.getsize(dst) // 1024} KB")
 
 
+THEMES = {"menu": menu_theme, "game": game_theme, "map": map_theme, "boss": boss_theme}
+
 if __name__ == "__main__":
-    export("menu", menu_theme())
-    export("game", game_theme())
+    for name in sys.argv[1:] or THEMES:
+        export(name, THEMES[name]())
