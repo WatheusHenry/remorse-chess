@@ -28,6 +28,14 @@ func _full_rect(shader: Shader) -> ColorRect:
 
 func _apply() -> void:
 	_crt.visible = Settings.crt
+	# cada parâmetro do shader escala com a intensidade escolhida em Configurações
+	var k: float = Settings.crt_strength
+	var m: ShaderMaterial = _crt.material
+	m.set_shader_parameter("curvature", 0.035 * k)
+	m.set_shader_parameter("scanline", minf(0.6, 0.22 * k))
+	m.set_shader_parameter("aberration", 0.9 * k)
+	m.set_shader_parameter("vignette", minf(0.9, 0.45 * k))
+	m.set_shader_parameter("flicker", 0.012 * k)
 
 
 ## Troca de cena com transição em losangos.

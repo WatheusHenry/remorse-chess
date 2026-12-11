@@ -14,7 +14,7 @@ Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogame
 - **Jogo:** tabuleiro no centro e uma coluna para cada lado: à esquerda quem está embaixo, à direita quem está em cima. Cada coluna mostra o nome (placa dourada na vez), o rei, o status ("sua vez", "pensando...", "XEQUE!"), as peças capturadas e quantas peças estão culpadas. Os acontecimentos aparecem como textos flutuantes sobre as peças ("CULPA!", "ABSOLVIDO!", "XEQUE!").
 - Clique na peça e depois no destino. Pontos = lances; cantos = capturas; **X vermelho** = captura bloqueada pela culpa.
 - **Esc** (ou o botão II) pausa: continuar, virar tabuleiro, reiniciar, como jogar, configurações, menu. O botão **Desfazer** fica no canto de cima.
-- **Configurações** (no menu ou na pausa, salvas em `user://settings.cfg`): culpadas dão xeque, efeitos (volume), música (volume), tela cheia, filtro de TV (CRT) e tremor de tela.
+- **Configurações** (no menu ou na pausa, salvas em `user://settings.cfg`): culpadas dão xeque, efeitos (volume), música (volume), tela cheia, efeito VHS (liga/desliga e intensidade de 25% a 200%) e tremor de tela.
 - Atalhos: **Z** desfazer · **M** som · **F11** tela cheia.
 
 ## Legenda visual
@@ -52,7 +52,7 @@ Atenção: com "culpadas não dão xeque", **um lance de captura nunca dá xeque
 
 ## Arte
 - Resolução de desenho 640×360, escalada para preencher a janela (stretch `canvas_items`, janela padrão 1280×720), filtro *nearest*. O filtro CRT roda na resolução da janela.
-- Peças 32×32 em `assets/sprites/pieces.png` (linha 1 brancas, linha 2 pretas; ordem: peão, cavalo, bispo, torre, dama, rei).
+- Peças 32×32 com luz de cima/esquerda, faixa de brilho, borda de luz rosa nas pretas, sulcos chanfrados e joias (vermelhas nas brancas, douradas nas pretas), em `assets/sprites/pieces.png` (linha 1 brancas, linha 2 pretas; ordem: peão, cavalo, bispo, torre, dama, rei).
 - Os sprites são gerados por `tools/gen_art.py` (Pillow). Dá pra editar os PNGs direto no Aseprite, mas aí não rode o script de novo.
 - Estilo: placas creme com contorno escuro grosso, cantos em degrau e sombra dura (`scripts/pixel_box.gd`, um `StyleBox` desenhado em código); botões são "teclas" que afundam ao clicar.
 - Tabuleiro como objeto físico: moldura com chanfro, rebites e face frontal (`tools/gen_art.py`).

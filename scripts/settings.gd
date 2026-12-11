@@ -11,7 +11,8 @@ var volume := 0.8           ## efeitos
 var music_on := true
 var music_volume := 0.6
 var fullscreen := false
-var crt := true            ## filtro de TV antiga
+var crt := true            ## filtro de TV antiga (VHS/CRT)
+var crt_strength := 1.0    ## intensidade do filtro: 0.25 (sutil) a 2.0 (exagerado)
 var shake := true          ## tremor de tela nas capturas
 
 # última configuração de partida
@@ -30,6 +31,7 @@ func _ready() -> void:
 		music_volume = cf.get_value("audio", "music_volume", music_volume)
 		fullscreen = cf.get_value("video", "fullscreen", fullscreen)
 		crt = cf.get_value("video", "crt", crt)
+		crt_strength = cf.get_value("video", "crt_strength", crt_strength)
 		shake = cf.get_value("video", "shake", shake)
 		vs_ai = cf.get_value("match", "vs_ai", vs_ai)
 		ai_level = cf.get_value("match", "ai_level", ai_level)
@@ -48,6 +50,7 @@ func set_value(key: String, value) -> void:
 	cf.set_value("audio", "music_volume", music_volume)
 	cf.set_value("video", "fullscreen", fullscreen)
 	cf.set_value("video", "crt", crt)
+	cf.set_value("video", "crt_strength", crt_strength)
 	cf.set_value("video", "shake", shake)
 	cf.set_value("match", "vs_ai", vs_ai)
 	cf.set_value("match", "ai_level", ai_level)

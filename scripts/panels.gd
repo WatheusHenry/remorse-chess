@@ -15,16 +15,14 @@ static func open_settings(parent: Control, on_close := Callable()) -> void:
 	var sound := _toggle_volume_row(vb, "sound_on", "volume")
 	var music := _toggle_volume_row(vb, "music_on", "music_volume")
 
-	var full_btn := UI.button("", func(): Settings.set_value("fullscreen", not Settings.fullscreen))
-	full_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	vb.add_child(full_btn)
+	var crt := _toggle_volume_row(vb, "crt", "crt_strength", 0.25, 2.0, 0.25)
 
 	var fx_row := HBoxContainer.new()
 	fx_row.add_theme_constant_override("separation", 6)
 	vb.add_child(fx_row)
-	var crt_btn := UI.button("", func(): Settings.set_value("crt", not Settings.crt))
+	var full_btn := UI.button("", func(): Settings.set_value("fullscreen", not Settings.fullscreen))
 	var shake_btn := UI.button("", func(): Settings.set_value("shake", not Settings.shake))
-	for b in [crt_btn, shake_btn]:
+	for b in [full_btn, shake_btn]:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		fx_row.add_child(b)
@@ -44,8 +42,9 @@ static func open_settings(parent: Control, on_close := Callable()) -> void:
 		sound[1].text = "%d%%" % roundi(Settings.volume * 100)
 		music[0].text = _box(Settings.music_on) + " Música"
 		music[1].text = "%d%%" % roundi(Settings.music_volume * 100)
-		full_btn.text = _box(Settings.fullscreen) + " Tela cheia  (F11)"
-		crt_btn.text = _box(Settings.crt) + " Filtro TV"
+		full_btn.text = _box(Settings.fullscreen) + " Tela cheia (F11)"
+		crt[0].text = _box(Settings.crt) + " Efeito VHS"
+		crt[1].text = "%d%%" % roundi(Settings.crt_strength * 100)
 		shake_btn.text = _box(Settings.shake) + " Tremor"
 	refresh.call()
 	Settings.changed.connect(refresh)
@@ -57,7 +56,8 @@ static func _box(on: bool) -> String:
 
 
 ## Linha "[x] Nome   -  80%  +". Retorna [botão de liga/desliga, label do volume].
-static func _toggle_volume_row(parent: Control, toggle_key: String, volume_key: String) -> Array:
+static func _toggle_volume_row(parent: Control, toggle_key: String, volume_key: String,
+		lo := 0.0, hi := 1.0, step := 0.1) -> Array:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	parent.add_child(row)
@@ -65,12 +65,12 @@ static func _toggle_volume_row(parent: Control, toggle_key: String, volume_key: 
 	toggle.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(toggle)
-	row.add_child(UI.button("-", func(): Settings.set_value(volume_key, maxf(0.0, snappedf(Settings.get(volume_key) - 0.1, 0.1)))))
+	row.add_child(UI.button("-", func(): Settings.set_value(volume_key, maxf(lo, snappedf(Settings.get(volume_key) - step, step)))))
 	var lbl := UI.label("")
-	lbl.custom_minimum_size.x = 44
+	lbl.custom_minimum_size.x = 50
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(lbl)
-	row.add_child(UI.button("+", func(): Settings.set_value(volume_key, minf(1.0, snappedf(Settings.get(volume_key) + 0.1, 0.1)))))
+	row.add_child(UI.button("+", func(): Settings.set_value(volume_key, minf(hi, snappedf(Settings.get(volume_key) + step, step)))))
 	return [toggle, lbl]
 
 
