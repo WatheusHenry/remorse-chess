@@ -14,7 +14,7 @@ Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogame
 - **Jogo:** só o tabuleiro, centralizado. O quadradinho à esquerda mostra de quem é a vez. Os acontecimentos aparecem como textos flutuantes sobre as peças ("CULPA!", "ABSOLVIDO!", "XEQUE!").
 - Clique na peça e depois no destino. Pontos = lances; cantos = capturas; **X vermelho** = captura bloqueada pela culpa.
 - **Esc** (ou o botão II) pausa: continuar, desfazer, virar tabuleiro, reiniciar, como jogar, configurações, menu.
-- **Configurações** (no menu ou na pausa, salvas em `user://settings.cfg`): culpadas dão xeque, som, volume, tela cheia.
+- **Configurações** (no menu ou na pausa, salvas em `user://settings.cfg`): culpadas dão xeque, efeitos (volume), música (volume), tela cheia.
 - Atalhos: **Z** desfazer · **M** som · **F11** tela cheia.
 
 ## Legenda visual
@@ -61,9 +61,16 @@ Atenção: com "culpadas não dão xeque", **um lance de captura nunca dá xeque
 - Efeitos chiptune sintetizados por `tools/gen_sfx.py` (numpy) em `assets/sfx/`: lance, captura, roque, culpa (duas notas tristes), início e fim da absolvição, absolvição interrompida, xeque, mate, empate, promoção, captura bloqueada, desfazer, seleção e cliques de botão.
 - `scripts/sfx.gd` toca os efeitos do lance em sequência (ex.: captura → culpa → xeque) a partir de `RemorseGame.effects`.
 
+## Música
+- Duas faixas chiptune em loop compostas e sintetizadas por `tools/gen_music.py` (numpy + ffmpeg), sem samples externos:
+  - **Remorso** (menu): lá menor, 70 BPM, melancólica; na repetição entra uma segunda voz.
+  - **Consciência** (partida): lá menor, 92 BPM, arpejos e bateria leve, discreta para não atrapalhar.
+- A partitura está no script como listas `(nota, duração)`: dá pra mudar melodia, acordes e andamento e gerar de novo.
+- `scripts/music.gd` (autoload) faz crossfade entre as faixas. Em Configurações: música liga/desliga e volume, separado dos efeitos.
+
 ## Estrutura
 - `scripts/remorse_game.gd` — regras (sem dependência de interface; dá pra reaproveitar na versão 3D).
 - `scripts/menu.gd`, `scripts/game.gd` — telas de menu e de jogo.
 - `scripts/panels.gd` — painéis de Configurações e Como jogar; `scripts/ui.gd` — tema e componentes pixel art.
-- `scripts/settings.gd`, `scripts/sfx.gd` — autoloads de configurações e som.
+- `scripts/settings.gd`, `scripts/sfx.gd`, `scripts/music.gd` — autoloads de configurações, efeitos e música.
 - `tests/test_rules.gd`, `tests/test_ai.gd` — testes: `godot --headless --path . -s tests/test_rules.gd`

@@ -10,6 +10,7 @@ var anim_t := 0.0
 func _ready() -> void:
 	theme = UI.theme()
 	add_child(HalftoneBg.new())
+	Music.play("menu")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var vb := VBoxContainer.new()

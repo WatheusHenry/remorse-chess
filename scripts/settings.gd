@@ -7,7 +7,9 @@ const PATH := "user://settings.cfg"
 
 var guilty_give_check := false
 var sound_on := true
-var volume := 0.8
+var volume := 0.8           ## efeitos
+var music_on := true
+var music_volume := 0.6
 var fullscreen := false
 
 # última configuração de partida
@@ -22,6 +24,8 @@ func _ready() -> void:
 		guilty_give_check = cf.get_value("rules", "guilty_give_check", guilty_give_check)
 		sound_on = cf.get_value("audio", "sound_on", sound_on)
 		volume = cf.get_value("audio", "volume", volume)
+		music_on = cf.get_value("audio", "music_on", music_on)
+		music_volume = cf.get_value("audio", "music_volume", music_volume)
 		fullscreen = cf.get_value("video", "fullscreen", fullscreen)
 		vs_ai = cf.get_value("match", "vs_ai", vs_ai)
 		ai_level = cf.get_value("match", "ai_level", ai_level)
@@ -36,6 +40,8 @@ func set_value(key: String, value) -> void:
 	cf.set_value("rules", "guilty_give_check", guilty_give_check)
 	cf.set_value("audio", "sound_on", sound_on)
 	cf.set_value("audio", "volume", volume)
+	cf.set_value("audio", "music_on", music_on)
+	cf.set_value("audio", "music_volume", music_volume)
 	cf.set_value("video", "fullscreen", fullscreen)
 	cf.set_value("match", "vs_ai", vs_ai)
 	cf.set_value("match", "ai_level", ai_level)

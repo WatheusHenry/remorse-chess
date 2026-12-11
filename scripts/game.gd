@@ -51,6 +51,7 @@ var ai_started := 0
 func _ready() -> void:
 	theme = UI.theme()
 	add_child(HalftoneBg.new())
+	Music.play("game")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	game.guilty_give_check = Settings.guilty_give_check
