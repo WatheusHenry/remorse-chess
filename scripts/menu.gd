@@ -32,7 +32,7 @@ func _ready() -> void:
 	buttons.size = Vector2(180, 0)
 	buttons.add_theme_constant_override("separation", 7)
 	add_child(buttons)
-	var list := [["Jogar", _on_play], ["Como jogar", func(): Panels.open_rules(self)],
+	var list := [["Jogar", _on_play], ["Como jogar", func(): Tutorial.open(self)],
 		["Configurações", func(): Panels.open_settings(self)], ["Sair", func(): get_tree().quit()]]
 	for i in list.size():
 		var b := UI.button(list[i][0], list[i][1], 180)

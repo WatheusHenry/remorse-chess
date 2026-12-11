@@ -7,8 +7,8 @@ const MENU_SCENE := "res://scenes/menu.tscn"
 const SQ := 32
 const BOARD_POS := Vector2(176, 30)           ## canto da imagem do tabuleiro (288x298, com moldura)
 const ORIGIN := BOARD_POS + Vector2(16, 16)   ## canto da casa a8 (sem virar)
-const COL_LEFT := Rect2(14, 60, 148, 262)     ## coluna do lado de baixo do tabuleiro
-const COL_RIGHT := Rect2(478, 60, 148, 262)   ## coluna do lado de cima
+const MAT := Rect2(92, 12, 456, 338)          ## "mesa" onde ficam o tabuleiro, os reis e as capturas
+const PIECES_TEX := preload("res://assets/sprites/pieces.png")
 
 const TEX_BOARD := preload("res://assets/sprites/board.png")
 const TEX_ICONS := preload("res://assets/sprites/icons.png")
@@ -58,6 +58,7 @@ var shake := 0.0
 var tear_timer := 0.0
 
 var _panel_box: PixelBox
+var _mat_box: PixelBox
 var _plaque_box: PixelBox
 var _gold_box: PixelBox
 var _key_box: PixelBox
@@ -95,11 +96,13 @@ func _ready() -> void:
 	pause_btn.custom_minimum_size = Vector2(30, 0)
 	pause_btn.tooltip_text = "Pausa (Esc)"
 	add_child(pause_btn)
-	var undo_btn := UI.button("Desfazer", _on_undo)
-	undo_btn.position = Vector2(50, 6)
-	undo_btn.tooltip_text = "Desfazer lance (Z)"
-	add_child(undo_btn)
+	_mat_box = PixelBox.make(UI.PLUM, {"rim": UI.WINE, "rim_width": 2, "shadow": 6, "corner": 6,
+		"depth": 6, "depth_color": UI.INK})
 	_setup_match()
+	if not Settings.onboarded:
+		# primeira partida: tutorial antes de começar (a IA espera, como na pausa)
+		Settings.set_value("onboarded", true)
+		pause_layer = Tutorial.open(self, func(): pause_layer = null)
 
 
 func _setup_match() -> void:
@@ -275,8 +278,19 @@ func _sq_from_pos(pos: Vector2) -> int:
 
 func _draw() -> void:
 	var f := UI.font()
-	_draw_column(COL_LEFT, RemorseGame.BLACK if flipped else RemorseGame.WHITE)
-	_draw_column(COL_RIGHT, RemorseGame.WHITE if flipped else RemorseGame.BLACK)
+	_mat_box.draw(get_canvas_item(), MAT)
+	# costura tracejada da mesa
+	var st := MAT.grow(-9)
+	st.size.y -= 6
+	for x in range(int(st.position.x), int(st.end.x), 8):
+		draw_rect(Rect2(x, st.position.y, 4, 1), UI.WINE)
+		draw_rect(Rect2(x, st.end.y, 4, 1), UI.WINE)
+	for y in range(int(st.position.y), int(st.end.y), 8):
+		draw_rect(Rect2(st.position.x, y, 1, 4), UI.WINE)
+		draw_rect(Rect2(st.end.x, y, 1, 4), UI.WINE)
+	var bottom := RemorseGame.BLACK if flipped else RemorseGame.WHITE
+	_draw_side(bottom, Vector2(102, 266), Vector2(470, 300), 1)
+	_draw_side(1 - bottom, Vector2(474, 20), Vector2(100, 20), -1)
 	draw_texture(TEX_BOARD, BOARD_POS)
 
 	var absolving := game.absolving_ids()
@@ -418,81 +432,34 @@ func _draw_popup(p: Dictionary) -> void:
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
-## Coluna lateral: nome, rei (brilha na vez), capturas e contagem de culpa.
-func _draw_column(r: Rect2, color: int) -> void:
-	var ci := get_canvas_item()
-	_panel_box.draw(ci, r)
+## Um lado da mesa: o rei (brilha e pula na vez dele; "..." quando a IA pensa) e,
+## no canto oposto, as peças que ele capturou empilhadas. dir: 1 empilha para cima, -1 para baixo.
+func _draw_side(color: int, king_pos: Vector2, tray: Vector2, dir: int) -> void:
 	var my_turn := game.result == "" and game.turn == color
-	var cx := r.position.x + r.size.x / 2.0
-	var f := UI.font()
-
-	# nome na placa do topo
-	var who: String = RemorseGame.COLOR_PT[color]
-	if ai_color >= 0:
-		who = "CPU" if color == ai_color else "Você"
-	var plate := Rect2(r.position.x + 12, r.position.y - 12, r.size.x - 24, 28)
-	(_gold_box if my_turn else _plaque_box).draw(ci, plate)
-	draw_string(f, plate.position + Vector2(0, 19), who, HORIZONTAL_ALIGNMENT_CENTER, plate.size.x,
-		UI.FS_TEXT, UI.INK)
-
-	# rei grande: pula um pouquinho e ganha um halo quando é a vez dele
-	var kpos := Vector2(cx - 32, r.position.y + 26)
+	var kp := king_pos
 	if my_turn:
 		var glow := 0.5 + 0.5 * sin(anim_t * 4.0)
-		draw_rect(Rect2(kpos + Vector2(6, 52), Vector2(52, 6)), Color(UI.GOLD, 0.25 + 0.25 * glow))
-		kpos.y -= roundf(2.0 * absf(sin(anim_t * 3.0)))
-	draw_texture_rect_region(TEX_ICONS, Rect2(Vector2(cx - 24, r.position.y + 76), Vector2(48, 14)), R_SHADOW)
-	draw_set_transform(kpos, 0.0, Vector2(2, 2))
-	UI.draw_piece(self, RemorseGame.KING, color, Vector2.ZERO, false)
+		var halo := Color(1.0, 0.2, 0.3) if game.in_check(color) else UI.GOLD
+		draw_rect(Rect2(kp + Vector2(4, 56), Vector2(56, 6)), Color(halo, 0.3 + 0.3 * glow))
+		draw_rect(Rect2(kp + Vector2(10, 60), Vector2(44, 3)), Color(halo, 0.2 + 0.2 * glow))
+		kp.y -= roundf(3.0 * absf(sin(anim_t * 3.0)))
+	draw_texture_rect_region(TEX_ICONS, Rect2(king_pos + Vector2(8, 50), Vector2(48, 14)), R_SHADOW)
+	draw_set_transform(kp, 0.0, Vector2(2, 2))
+	var shade := Color.WHITE if my_turn else Color(0.8, 0.72, 0.76)
+	draw_texture_rect_region(PIECES_TEX, Rect2(0, 0, 32, 32), Rect2((RemorseGame.KING - 1) * 32, color * 32, 32, 32), shade)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
+	if my_turn and color == ai_color:
+		for i in 3:
+			var h := roundf(maxf(0.0, sin(anim_t * 7.0 - i * 0.9)) * 4.0)
+			draw_rect(Rect2(king_pos + Vector2(20 + i * 9, -4 - h), Vector2(5, 5)), UI.INK)
+			draw_rect(Rect2(king_pos + Vector2(21 + i * 9, -3 - h), Vector2(3, 3)), UI.CREAM)
 
-	# status
-	var status := ""
-	var status_c := UI.CREAM
-	if game.result != "":
-		status = "fim de jogo"
-		status_c = UI.ROSE_L
-	elif my_turn:
-		status = "sua vez" if ai_color >= 0 else "joga agora"
-		if color == ai_color:
-			status = "pensando" + ".".repeat(int(anim_t * 3.0) % 4)
-		if game.in_check(color):
-			status = "XEQUE!"
-			status_c = Color("#ff6f86")
-	else:
-		status = "aguardando"
-		status_c = UI.ROSE_L
-	UI.outlined(self, Vector2(r.position.x, r.position.y + 112), status, UI.FS_TEXT, status_c, r.size.x,
-		HORIZONTAL_ALIGNMENT_CENTER, 4)
-	if color == ai_color:
-		draw_string(f, Vector2(r.position.x, r.position.y + 126), "nível " + RemorseAI.LEVELS[ai_level].name,
-			HORIZONTAL_ALIGNMENT_CENTER, r.size.x, UI.FS_SMALL, UI.ROSE_L)
-
-	# capturas (peças do adversário que sumiram)
-	var tray := Rect2(r.position.x + 8, r.position.y + 136, r.size.x - 16, 82)
-	draw_rect(tray, Color(UI.WINE, 0.85))
-	UI.pixel_frame(self, tray, UI.INK)
-	draw_string(f, tray.position + Vector2(4, 10), "capturas", HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_SMALL, UI.ROSE_L)
 	var lost := _lost(1 - color)
 	for i in lost.size():
-		var row := i / 8
-		var col := i % 8
-		UI.draw_piece(self, lost[i], 1 - color, tray.position + Vector2(4 + col * 13, 10 + row * 32), true)
-
-	# culpa
-	var guilty := 0
-	for s in 64:
-		var p = game.piece_at(s)
-		if p != null and p.color == color and p.guilty:
-			guilty += 1
-	var gy := r.position.y + 236
-	draw_texture_rect_region(TEX_ICONS, Rect2(Vector2(r.position.x + 16, gy - 9), R_TEAR.size), R_TEAR)
-	var txt := "sem culpa" if guilty == 0 else ("%d culpada" % guilty if guilty == 1 else "%d culpadas" % guilty)
-	UI.outlined(self, Vector2(r.position.x + 28, gy), txt, UI.FS_TEXT, UI.CREAM if guilty == 0 else Color("#ff9aab"),
-		-1, HORIZONTAL_ALIGNMENT_LEFT, 4)
-	if not game.has_bishop(color):
-		draw_string(f, Vector2(r.position.x + 16, gy + 16), "sem bispos: ninguém absolve",
-			HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_SMALL, UI.ROSE_L)
+		var col := i % 3
+		var row := i / 3
+		var pos := tray + Vector2(col * 18, -dir * row * 20)
+		UI.draw_piece(self, lost[i], 1 - color, pos.round(), true)
 
 
 ## Peças que a cor perdeu, pela contagem de material (promoções saem de peões).
@@ -622,8 +589,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_close_pause()
 		elif end_layer == null:
 			_open_pause()
-	elif event.keycode == KEY_Z and _interactive():
-		_on_undo()
 
 
 func _deselect() -> void:
@@ -734,23 +699,6 @@ func _finish_fx() -> void:
 		_land()
 
 
-func _on_undo() -> void:
-	if not game.can_undo() or not _interactive():
-		return
-	_finish_fx()
-	game.undo()
-	# contra a IA, desfaz também o lance dela para voltar à sua vez
-	if ai_color >= 0 and game.turn == ai_color and game.can_undo():
-		game.undo()
-	Sfx.play_effects(game.effects)
-	promo_pending = {}
-	popups.clear()
-	_deselect()
-	if ai != null:
-		ai.abort()
-	_maybe_ai()
-
-
 func _restart() -> void:
 	if ai != null:
 		ai.abort()
@@ -773,9 +721,8 @@ func _open_pause() -> void:
 	var vb := UI.overlay(self, "Pausa", 220)
 	pause_layer = vb.get_meta("overlay")
 	vb.add_child(UI.button("Continuar", _close_pause))
-	vb.add_child(UI.button("Virar tabuleiro", func(): flipped = not flipped; _close_pause()))
 	vb.add_child(UI.button("Reiniciar partida", func(): _restart(); _close_pause()))
-	vb.add_child(UI.button("Como jogar", func(): Panels.open_rules(pause_layer)))
+	vb.add_child(UI.button("Como jogar", func(): Tutorial.open(pause_layer)))
 	vb.add_child(UI.button("Configurações", func(): Panels.open_settings(pause_layer)))
 	vb.add_child(UI.button("Menu principal", func(): Fx.change_scene(MENU_SCENE)))
 

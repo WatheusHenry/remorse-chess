@@ -72,20 +72,3 @@ static func _toggle_volume_row(parent: Control, toggle_key: String, volume_key: 
 	row.add_child(lbl)
 	row.add_child(UI.button("+", func(): Settings.set_value(volume_key, minf(hi, snappedf(Settings.get(volume_key) + step, step)))))
 	return [toggle, lbl]
-
-
-static func open_rules(parent: Control) -> void:
-	var vb := UI.overlay(parent, "Como jogar", 460)
-	var layer: Control = vb.get_meta("overlay")
-	var text := RichTextLabel.new()
-	text.bbcode_enabled = true
-	text.custom_minimum_size = Vector2(440, 220)
-	text.text = "Xadrez normal, mas as peças sentem [color=#ffb0bf]culpa[/color].\n\n" \
-		+ "[color=#ffb0bf]Culpa:[/color] a peça que captura fica culpada (ficha vermelha e lágrima). Ela ainda se move, mas se recusa a capturar.\n\n" \
-		+ "[color=#ffe48a]Absolvição:[/color] mova um bispo para uma casa vizinha (inclusive diagonal) da peça culpada. No fim do seu próximo lance, se o bispo continuou parado ali, ela é absolvida e volta a capturar.\n\n" \
-		+ "[color=#ffe48a]Bispo culpado:[/color] se um bispo captura, ele fica culpado e se absolve sozinho no fim do seu próximo lance.\n\n" \
-		+ "Sem bispos, ninguém é absolvido, até um peão promover a bispo.\n\n" \
-		+ "Vence quem der [color=#ffb0bf]xeque-mate[/color].\n\n" \
-		+ "[color=#f0c9cf]Esc pausa  |  Z desfaz  |  M som  |  F11 tela cheia[/color]"
-	vb.add_child(text)
-	vb.add_child(UI.button("Voltar", func(): layer.queue_free()))

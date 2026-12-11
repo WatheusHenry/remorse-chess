@@ -11,11 +11,12 @@ Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogame
 ## Telas e controles
 - **Menu principal:** Jogar, Como jogar, Configurações, Sair.
 - **Novo jogo:** contra o computador (Fácil, Médio ou Difícil; jogar de brancas, pretas ou sorteio) ou 2 jogadores no mesmo PC. A última escolha fica salva.
-- **Jogo:** tabuleiro no centro e uma coluna para cada lado: à esquerda quem está embaixo, à direita quem está em cima. Cada coluna mostra o nome (placa dourada na vez), o rei, o status ("sua vez", "pensando...", "XEQUE!"), as peças capturadas e quantas peças estão culpadas. Os acontecimentos aparecem como textos flutuantes sobre as peças ("CULPA!", "ABSOLVIDO!", "XEQUE!").
+- **Primeira partida:** abre um tutorial de 5 passos com cenas animadas (mover, culpa, absolvição, bispos, xeque-mate). Ele também aparece em "Como jogar".
+- **Jogo:** o tabuleiro fica sobre uma mesa. O rei de cada lado (embaixo à esquerda e em cima à direita) brilha e pula na vez dele, fica vermelho no xeque e mostra "..." quando a IA está pensando. As peças capturadas ficam empilhadas no canto oposto. Os acontecimentos aparecem como textos flutuantes sobre as peças ("CULPA!", "ABSOLVIDO!", "XEQUE!").
 - Clique na peça e depois no destino. Pontos = lances; cantos = capturas; **X vermelho** = captura bloqueada pela culpa.
-- **Esc** (ou o botão II) pausa: continuar, virar tabuleiro, reiniciar, como jogar, configurações, menu. O botão **Desfazer** fica no canto de cima.
+- **Esc** (ou o botão II) pausa: continuar, reiniciar, como jogar, configurações, menu. Não dá para desfazer lances.
 - **Configurações** (no menu ou na pausa, salvas em `user://settings.cfg`): culpadas dão xeque, efeitos (volume), música (volume), tela cheia, efeito VHS (liga/desliga e intensidade de 25% a 200%) e tremor de tela.
-- Atalhos: **Z** desfazer · **M** som · **F11** tela cheia.
+- Atalhos: **M** som · **F11** tela cheia.
 
 ## Legenda visual
 - **Ficha vermelha** embaixo da peça + **lágrima** = peça culpada (não captura).
@@ -23,7 +24,7 @@ Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogame
 - Gotas azuis pingando = lágrimas das culpadas.
 
 ## Regras implementadas
-- Peça que captura recebe a **ficha de culpa** (disco vermelho embaixo dela).
+- Peça que captura recebe a **ficha de culpa** (disco vermelho embaixo dela). **Exceção: o rei nunca fica culpado**, não importa quantas peças capture.
 - Peça culpada é **pacifista**: se move normalmente, mas não captura (nem en passant).
 - **Absolvição**: um bispo que se **move** para uma casa adjacente (8 vizinhas) a uma peça aliada culpada inicia a absolvição (anel dourado). Ela conclui **no fim do próximo lance do mesmo jogador**, se o bispo não tiver se movido e as duas peças ainda estiverem lado a lado. Ou seja, o bispo "gasta" um turno parado.
 - **Bispo que captura** fica culpado e se **autoabsolve no fim do próximo lance** do dono.

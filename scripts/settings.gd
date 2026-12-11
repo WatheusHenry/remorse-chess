@@ -19,6 +19,7 @@ var shake := true          ## tremor de tela nas capturas
 var vs_ai := true
 var ai_level := 1        ## 0 fácil, 1 médio, 2 difícil
 var human_color := 0     ## 0 brancas, 1 pretas, 2 sorteio
+var onboarded := false   ## já viu o tutorial da primeira partida
 
 
 func _ready() -> void:
@@ -36,6 +37,7 @@ func _ready() -> void:
 		vs_ai = cf.get_value("match", "vs_ai", vs_ai)
 		ai_level = cf.get_value("match", "ai_level", ai_level)
 		human_color = cf.get_value("match", "human_color", human_color)
+		onboarded = cf.get_value("misc", "onboarded", onboarded)
 	_apply()
 
 
@@ -55,6 +57,7 @@ func set_value(key: String, value) -> void:
 	cf.set_value("match", "vs_ai", vs_ai)
 	cf.set_value("match", "ai_level", ai_level)
 	cf.set_value("match", "human_color", human_color)
+	cf.set_value("misc", "onboarded", onboarded)
 	cf.save(PATH)
 	changed.emit()
 

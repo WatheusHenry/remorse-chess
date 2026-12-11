@@ -386,8 +386,12 @@ func make_move(m: Dictionary, promo_type := QUEEN, quick := false) -> void:
 
 	ep_square = (m.from + m.to) / 2 if m.double else -1
 
-	# culpa
+	# culpa (o rei nunca fica culpado, capture quantas peças capturar)
 	if captured != null:
+		pending = pending.filter(func(a): return a.piece_id != captured.id and a.bishop_id != captured.id)
+	if captured != null and p.type == KING:
+		events.append("O Rei capturou %s, mas reis não sentem culpa." % NAME_PT[captured.type])
+	elif captured != null:
 		p.guilty = true
 		effects.append("guilt")
 		effect_at.append(["guilt", m.to])
