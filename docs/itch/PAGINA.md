@@ -90,7 +90,7 @@ Cores que combinam com o jogo:
 **Remorse** é xadrez com culpa.
 
 Toda peça que captura fica **culpada**: carrega uma nuvem de chuva em cima da cabeça e não consegue capturar de
-novo até um bispo aliado chegar ao lado dela e passar um lance ali, **absolvendo** a peça. Só o rei nunca sente
+novo até passar um lance inteiro ao lado de um bispo aliado, que a **absolve**. Só o rei nunca sente
 culpa. Vencer custa caro, e cada sacrifício pesa.
 
 **A campanha**
@@ -123,7 +123,7 @@ Feito em Godot. Fonte Jersey 10 (SIL Open Font License).
 **Remorse** is chess with guilt.
 
 Every piece that captures becomes **guilty**: it carries a little rain cloud over its head and can't capture
-again until a friendly bishop moves next to it and stays there for a turn, **absolving** it. Only the king never
+again until it spends a full turn next to a friendly bishop, who **absolves** it. Only the king never
 feels guilt. Winning has a cost, and every sacrifice weighs.
 
 **The campaign**

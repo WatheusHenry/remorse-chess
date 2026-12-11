@@ -29,7 +29,7 @@ const STEPS := [
 	 "text": "Quem captura fica [color=#ffb0bf]culpado[/color]: ganha uma ficha vermelha e chora. Ainda anda, mas [color=#ffb0bf]se recusa a capturar[/color] (o X vermelho). Só o [color=#ffe48a]rei[/color] nunca sente culpa.",
 	 "pieces": [[R, W, 1, 1, true], [P, BL, 3, 1, false]], "x": [[3, 1]], "tears": [1, 1]},
 	{"title": "Absolvição",
-	 "text": "Ponha um [color=#ffe48a]bispo[/color] numa casa vizinha da culpada. Se ele continuar ali até o fim do seu próximo lance, ela é [color=#ffe48a]absolvida[/color] e volta a capturar.",
+	 "text": "Deixe a culpada numa casa vizinha de um [color=#ffe48a]bispo[/color] (tanto faz quem anda até quem). Se ela ainda estiver ao lado dele no fim do seu próximo lance, é [color=#ffe48a]absolvida[/color] e volta a capturar.",
 	 "pieces": [[R, W, 1, 1, true], [B, W, 2, 0, false]], "gold": [1, 1], "tears": [1, 1]},
 	{"title": "Bispos",
 	 "text": "Um bispo que captura se absolve sozinho no fim do seu próximo lance. Perdeu os bispos? Ninguém é absolvido, até um peão promover a bispo.",

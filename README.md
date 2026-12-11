@@ -67,7 +67,7 @@ Aurélio, rei de Alvor, nunca tinha perdido uma batalha, e de tanto vencer ficou
 ## Regras implementadas
 - Peça que captura recebe a **ficha de culpa** (disco vermelho embaixo dela). **Exceção: o rei nunca fica culpado**, não importa quantas peças capture.
 - Peça culpada é **pacifista**: se move normalmente, mas não captura (nem en passant).
-- **Absolvição**: um bispo que se **move** para uma casa adjacente (8 vizinhas) a uma peça aliada culpada inicia a absolvição (anel dourado). Ela conclui **no fim do próximo lance do mesmo jogador**, se o bispo não tiver se movido e as duas peças ainda estiverem lado a lado. Ou seja, o bispo "gasta" um turno parado.
+- **Absolvição**: peça culpada numa casa adjacente (8 vizinhas) a um bispo aliado começa a ser absolvida (moldura dourada), não importa quem andou: o bispo até ela, ela até o bispo, ou uma captura que termina ao lado dele. Ela conclui **no fim do próximo lance do mesmo jogador**, se ainda estiver ao lado de um bispo; se sair de perto, a absolvição é interrompida.
 - **Bispo que captura** fica culpado e se **autoabsolve no fim do próximo lance** do dono.
 - Sem bispos, ninguém é absolvido, até um peão promover a bispo.
 - Vitória por xeque-mate.
@@ -88,7 +88,7 @@ A avaliação entende as regras do Remorse: peça culpada vale 70% (90% se já e
 |---|---|---|
 | Culpada dá xeque? | **Sim, sempre** (regra fixa). Culpada não captura peças, mas ameaça o rei: dá xeque e xeque-mate. | `_can_threaten` em `scripts/remorse_game.gd` |
 | Quando a absolvição conclui | Fim do próximo lance do dono | `_resolve_pending()` |
-| Peça culpada andando para o lado de um bispo parado | Não absolve: o bispo precisa se mover até ela | `make_move()` |
+| Peça culpada andando para o lado de um bispo parado | Absolve também: basta estar ao lado de um bispo no fim do lance do dono | `_start_absolutions()` |
 
 Como culpadas dão xeque, a peça que captura (e fica culpada) ainda pode dar xeque e mate. Ex.: Dxf7 no mate do pastor é mate.
 

@@ -420,19 +420,11 @@ func make_move(m: Dictionary, promo_type := QUEEN, quick := false) -> void:
 				if not "guilt" in effects:
 					effects.append("guilt")
 
-	# bispo se movendo ao lado de aliados culpados inicia absolvição
-	if p.type == BISHOP and not no_absolve[color]:
-		for s in 64:
-			var q = board[s]
-			if q != null and q.color == color and q.guilty and q.id != p.id and adjacent(s, m.to):
-				pending.append({"piece_id": q.id, "bishop_id": p.id, "created_ply": ply,
-					"complete_ply": ply + 2, "self_cleanse": false})
-				effects.append("absolve_start")
-				effect_at.append(["absolve_start", s])
-				events.append("Bispo começou a absolver %s em %s." % [NAME_PT[q.type], sq_name(s)])
-
 	# concluir absolvições cujo prazo é o fim deste lance
 	_resolve_pending()
+	# culpada ao lado de um bispo aliado (não importa quem andou) começa a ser absolvida
+	if not no_absolve[color]:
+		_start_absolutions(color)
 
 	effects.push_front("capture" if captured != null else ("castle" if m.castle != "" else "move"))
 
@@ -483,22 +475,49 @@ func _resolve_pending() -> void:
 			effect_at.append(["absolved", ps])
 			events.append("O Bispo em %s absolveu a si mesmo." % sq_name(ps))
 			continue
-		var bishop = board[bs]
-		if bishop.type != BISHOP or bishop.last_moved_ply != a.created_ply:
+		if _bishop_near(ps, piece.color, piece.id) < 0:
 			effects.append("interrupted")
 			effect_at.append(["interrupted", ps])
-			events.append("Absolvição de %s interrompida (o bispo saiu)." % NAME_PT[piece.type])
-			continue
-		if not adjacent(ps, bs):
-			effects.append("interrupted")
-			effect_at.append(["interrupted", ps])
-			events.append("Absolvição de %s interrompida (não está mais ao lado do bispo)." % NAME_PT[piece.type])
+			events.append("Absolvição de %s interrompida (saiu de perto do bispo)." % NAME_PT[piece.type])
 			continue
 		piece.guilty = false
 		effects.append("absolved")
 		effect_at.append(["absolved", ps])
 		events.append("%s em %s foi ABSOLVIDO(A) e pode capturar de novo." % [NAME_PT[piece.type], sq_name(ps)])
 	pending = keep
+
+
+## Casa de um bispo aliado vizinho a `s` (fora a própria peça), ou -1.
+func _bishop_near(s: int, color: int, except_id: int) -> int:
+	var f := file_of(s)
+	var r := rank_of(s)
+	for dr in [-1, 0, 1]:
+		for df in [-1, 0, 1]:
+			if (df == 0 and dr == 0) or f + df < 0 or f + df > 7 or r + dr < 0 or r + dr > 7:
+				continue
+			var t: int = s + dr * 8 + df
+			var b = board[t]
+			if b != null and b.color == color and b.type == BISHOP and b.id != except_id:
+				return t
+	return -1
+
+
+## Toda peça culpada de `color` que está ao lado de um bispo aliado e ainda não está sendo
+## absolvida começa agora; conclui no fim do próximo lance do dono se continuar perto de um bispo.
+func _start_absolutions(color: int) -> void:
+	var busy := absolving_ids()
+	for s in 64:
+		var q = board[s]
+		if q == null or q.color != color or not q.guilty or busy.has(q.id):
+			continue
+		var bs := _bishop_near(s, color, q.id)
+		if bs < 0:
+			continue
+		pending.append({"piece_id": q.id, "bishop_id": board[bs].id, "created_ply": ply,
+			"complete_ply": ply + 2, "self_cleanse": false})
+		effects.append("absolve_start")
+		effect_at.append(["absolve_start", s])
+		events.append("Bispo começou a absolver %s em %s." % [NAME_PT[q.type], sq_name(s)])
 
 
 ## Peças em processo de absolvição (para a UI): { piece_id: true }
