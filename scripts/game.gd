@@ -71,9 +71,6 @@ var start_counts := [START_COUNT, START_COUNT]
 var boss_power := ""              ## poder do chefe nesta batalha (campanha)
 var rosary_uid := -1   ## relíquia Rosário: quem foi salvo nesta batalha
 var _clouds: Array = []   ## nuvens de culpa a desenhar por cima das peças: [canto, fase]
-var deploying := false ## campanha: montando a formação antes da batalha
-var deploy_drag := -1
-var _deploy_ui: Control
 var boss_moves := 0
 var unit_of := {}                 ## id da peça no tabuleiro -> soldado do exército (campanha)
 var ai_level := 1
@@ -144,14 +141,10 @@ func _setup_run_battle() -> void:
 	game.rout_wins = true
 	unit_of.clear()
 	var army: Array = Run.data.army
-	var types: Array = []
+	var place := Run.placement()   # a formação é montada no mapa, antes de ver o inimigo
 	for u in army:
-		types.append(u.type)
-	for e in Run.formation(types, RemorseGame.WHITE):
-		var u: Dictionary = army[e[1]]
-		var p := game._spawn(e[0], u.type, RemorseGame.WHITE, u.guilty and u.type != RemorseGame.KING)
+		var p := game._spawn(place[u.uid], u.type, RemorseGame.WHITE, u.guilty and u.type != RemorseGame.KING)
 		unit_of[p.id] = u
-	_load_placement()
 	var enemy: Array = [RemorseGame.KING]
 	enemy.append_array(node.enemy)
 	for e in Run.formation(enemy, RemorseGame.BLACK):
@@ -177,156 +170,25 @@ func _setup_run_battle() -> void:
 			for p in mine.slice(0, 3):
 				p.guilty = true
 	_apply_relics()
-	_start_deploy()
-	if boss_power != "":
-		_announce_boss.call_deferred()
+	_battle_intro.call_deferred(node.kind == "boss")
 
 
-# ---------------------------------------------------------------- formação (campanha)
-
-## Casas onde dá para posicionar: as 2 primeiras fileiras das brancas.
-func _deploy_squares() -> Array:
-	var out: Array = []
-	for r in 2:
-		for f in 8:
-			out.append(RemorseGame.sq(f, r))
-	return out
-
-
-## Ordem de casas livres para uma peça sem lugar salvo (parecida com a formação padrão).
-func _fallback_order(type: int) -> Array:
-	var files := [4, 3, 2, 5, 1, 6, 0, 7]
-	var ranks := [1, 0] if type == RemorseGame.PAWN else [0, 1]
-	var out: Array = []
-	for r in ranks:
-		for f in files:
-			out.append(RemorseGame.sq(f, r))
-	return out
-
-
-## Tira as brancas do tabuleiro (devolve as peças).
-func _lift_white() -> Array:
-	var mine: Array = []
-	for s in 64:
-		var p = game.board[s]
-		if p != null and p.color == RemorseGame.WHITE:
-			mine.append(p)
-			game.board[s] = null
-	return mine
-
-
-## Usa a formação da batalha anterior (soldado -> casa), quando ainda dá.
-func _load_placement() -> void:
-	var saved: Dictionary = Run.data.get("placement", {})
-	if saved.is_empty():
+## Falas antes da luta (primeira batalha da campanha e chefe) e o anúncio do poder do chefe.
+func _battle_intro(boss: bool) -> void:
+	var lines: Array = []
+	if boss:
+		lines = Lore.BOSS
+	elif not Run.seen("first_battle"):
+		lines = Lore.FIRST_BATTLE
+	Run.mark_seen("first_battle")
+	if lines.is_empty():
+		if boss_power != "":
+			_announce_boss()
 		return
-	var zone := _deploy_squares()
-	var rest: Array = []
-	for p in _lift_white():
-		var uid: int = unit_of[p.id].uid if unit_of.has(p.id) else -1
-		var target: int = saved.get(uid, -1)
-		if target in zone and game.board[target] == null:
-			game.board[target] = p
-		else:
-			rest.append(p)
-	for p in rest:
-		for s in _fallback_order(p.type):
-			if game.board[s] == null:
-				game.board[s] = p
-				break
-
-
-func _start_deploy() -> void:
-	deploying = true
-	deploy_drag = -1
-	var box := VBoxContainer.new()
-	box.position = Vector2(98, 34)
-	box.custom_minimum_size.x = 74
-	box.add_theme_constant_override("separation", 8)
-	add_child(box)
-	_deploy_ui = box
-	var cc := CenterContainer.new()
-	cc.add_child(UI.plaque("Formação", UI.FS_UI))
-	box.add_child(cc)
-	var l := UI.label("Clique ou arraste para trocar as peças de lugar. Só nas 2 primeiras fileiras.", UI.FS_SMALL)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD
-	l.custom_minimum_size.x = 74
-	box.add_child(l)
-	box.add_child(UI.button("Lutar!", _end_deploy))
-	box.add_child(UI.button("Padrão", _reset_formation))
-
-
-func _reset_formation() -> void:
-	var mine := _lift_white()
-	var types: Array = []
-	for p in mine:
-		types.append(p.type)
-	for e in Run.formation(types, RemorseGame.WHITE):
-		game.board[e[0]] = mine[e[1]]
-		squash[mine[e[1]].id] = SQUASH_TIME
-	selected = -1
-	Sfx.play("castle")
-
-
-func _end_deploy() -> void:
-	deploying = false
-	selected = -1
-	var placement := {}
-	for s in 64:
-		var p = game.board[s]
-		if p != null and p.color == RemorseGame.WHITE and unit_of.has(p.id):
-			placement[unit_of[p.id].uid] = s
-	Run.data.placement = placement
-	Run.save()
-	if _deploy_ui != null:
-		_deploy_ui.queue_free()
-		_deploy_ui = null
-	_popup("À batalha!", Vector2(320, 170), UI.GOLD)
-	_kick(3.0)
-
-
-func _deploy_swap(a: int, b: int) -> void:
-	var pa = game.board[a]
-	var pb = game.board[b]
-	game.board[b] = pa
-	game.board[a] = pb
-	for p in [pa, pb]:
-		if p != null:
-			squash[p.id] = SQUASH_TIME
-	Sfx.play("move")
-	_dust(_sq_pos(b) + Vector2(16, 30), 4, [UI.CREAM, UI.CREAM_D])
-
-
-func _deploy_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion:
-		hovered = _sq_from_pos(event.position)
-		return
-	if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
-		return
-	var s := _sq_from_pos(event.position)
-	var zone := _deploy_squares()
-	if event.pressed:
-		if selected >= 0 and s in zone and s != selected:
-			_deploy_swap(selected, s)
-			selected = -1
-			deploy_drag = -1
-			return
-		var p = game.piece_at(s) if s >= 0 else null
-		if p != null and p.color == RemorseGame.WHITE:
-			selected = s
-			deploy_drag = s
-			Sfx.play("select")
-		else:
-			selected = -1
-			deploy_drag = -1
-			if s >= 0:
-				Sfx.play("blocked")
-	else:
-		# soltou em outra casa: foi um arrasto
-		if deploy_drag >= 0 and s in zone and s != deploy_drag and selected == deploy_drag:
-			_deploy_swap(deploy_drag, s)
-			selected = -1
-		deploy_drag = -1
+	pause_layer = Dialogue.open(self, lines, func():
+		pause_layer = null
+		if boss_power != "":
+			_announce_boss())
 
 
 ## Relíquias da campanha que valem durante a batalha.
@@ -599,8 +461,6 @@ func _draw() -> void:
 			draw_rect(rect, Color(1.0, 0.15, 0.25, 0.35 + 0.3 * pulse))
 		if s == hovered and s != selected and _interactive() and not _ai_turn() and promo_pending.is_empty():
 			UI.pixel_frame(self, rect, Color(1, 1, 1, 0.5))
-		if deploying and RemorseGame.rank_of(s) < 2:
-			draw_rect(rect, Color(UI.GOLD, 0.16 + 0.10 * pulse))
 		if s == selected:
 			draw_rect(rect, Color(UI.GOLD, 0.25))
 			UI.pixel_frame(self, rect, UI.GOLD, 2)
@@ -841,9 +701,6 @@ func _interactive() -> bool:
 
 func _gui_input(event: InputEvent) -> void:
 	if not _interactive():
-		return
-	if deploying:
-		_deploy_input(event)
 		return
 	if event is InputEventMouseMotion:
 		var h := _sq_from_pos(event.position)
@@ -1108,7 +965,7 @@ func _open_run_end() -> void:
 	end_layer = vb.get_meta("overlay")
 	var lines := game.result
 	if outcome == "loss":
-		lines = "O Rei caiu. A campanha termina aqui."
+		lines = "%s caiu. A campanha termina aqui." % Lore.KING
 	elif outcome == "draw":
 		lines = "Ninguém venceu. Vocês recuam para o acampamento."
 	var msg := UI.label(lines)

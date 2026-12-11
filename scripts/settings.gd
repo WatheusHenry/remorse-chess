@@ -19,6 +19,7 @@ var vs_ai := true
 var ai_level := 1        ## 0 fácil, 1 médio, 2 difícil
 var human_color := 0     ## 0 brancas, 1 pretas, 2 sorteio
 var onboarded := false   ## já viu o tutorial da primeira partida
+var seen_prologue := false  ## já viu o prólogo da campanha
 
 
 func _ready() -> void:
@@ -36,6 +37,7 @@ func _ready() -> void:
 		ai_level = cf.get_value("match", "ai_level", ai_level)
 		human_color = cf.get_value("match", "human_color", human_color)
 		onboarded = cf.get_value("misc", "onboarded", onboarded)
+		seen_prologue = cf.get_value("misc", "seen_prologue", seen_prologue)
 	_apply()
 
 
@@ -55,6 +57,7 @@ func set_value(key: String, value) -> void:
 	cf.set_value("match", "ai_level", ai_level)
 	cf.set_value("match", "human_color", human_color)
 	cf.set_value("misc", "onboarded", onboarded)
+	cf.set_value("misc", "seen_prologue", seen_prologue)
 	cf.save(PATH)
 	changed.emit()
 

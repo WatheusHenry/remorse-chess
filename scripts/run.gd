@@ -20,10 +20,7 @@ const NAMES := ["Tomé", "Inês", "Bento", "Clara", "Joaquim", "Rosa", "Firmino"
 	"Úrsula", "Vicente", "Zulmira"]
 
 const ACT_TITLE := "Ato I - A Fronteira"
-const BOSS_NAME := "General Cinzento"
-const INTRO := "A guerra contra o Reino Cinzento já dura sete invernos.\n\n" \
-	+ "O Rei dá as ordens. Quem captura, quem fere, quem carrega o peso, são vocês.\n\n" \
-	+ "Você é o [color=#ffe48a]Abade[/color]. Seu dever é atravessar a fronteira e trazer estes soldados de volta... de preferência inteiros."
+const BOSS_NAME := "General Cinzento"   ## a história e as falas ficam em lore.gd
 
 ## Poderes do chefe: cada campanha sorteia um.
 const BOSS_POWERS := {
@@ -116,9 +113,9 @@ func new_run() -> void:
 		"names": NAMES.duplicate(), "fallen": [], "wins": 0, "reward": [], "battle": [],
 		"intro": true, "outcome": "", "last_report": {},
 		"gold": START_GOLD, "visit": [],
-		"relics": [], "relic_offer": []}
+		"relics": [], "relic_offer": [], "seen": [], "placement": {}}
 	data.names.shuffle()
-	_add_unit(K, "Rei")
+	_add_unit(K, Lore.KING)
 	_add_unit(B, "Abade")
 	for t in [N, R, P, P, P]:
 		_add_unit(t)
@@ -383,6 +380,75 @@ func end_battle(outcome: String, survivors: Array) -> void:
 		if node.kind == "elite":
 			data.relic_offer = _unowned_relics().slice(0, 2)
 	save()
+
+
+# ---------------------------------------------------------------- história
+
+## Falas que só aparecem uma vez por campanha (primeira culpa, primeiro caído...).
+func seen(key: String) -> bool:
+	return key in data.get("seen", [])
+
+
+func mark_seen(key: String) -> void:
+	if not data.has("seen"):
+		data.seen = []
+	if not key in data.seen:
+		data.seen.append(key)
+	save()
+
+
+# ---------------------------------------------------------------- formação
+
+## Formação do exército: uid -> casa (0..15 = 1ª e 2ª fileiras das brancas).
+## Usa a formação salva no mapa e encaixa quem ainda não tem lugar.
+func placement() -> Dictionary:
+	var saved: Dictionary = data.get("placement", {})
+	if saved.is_empty():
+		return default_placement()
+	var out := {}
+	var used := {}
+	var rest: Array = []
+	for u in data.army:
+		var s: int = saved.get(u.uid, -1)
+		if s >= 0 and s < 16 and not used.has(s):
+			out[u.uid] = s
+			used[s] = true
+		else:
+			rest.append(u)
+	for u in rest:
+		for s in _free_order(u.type):
+			if not used.has(s):
+				out[u.uid] = s
+				used[s] = true
+				break
+	return out
+
+
+## Formação automática: rei no meio, peças atrás, peões na frente.
+func default_placement() -> Dictionary:
+	var types: Array = []
+	for u in data.army:
+		types.append(u.type)
+	var out := {}
+	for e in formation(types, RemorseGame.WHITE):
+		out[data.army[e[1]].uid] = e[0]
+	return out
+
+
+func set_placement(p: Dictionary) -> void:
+	data.placement = p.duplicate()
+	save()
+
+
+## Ordem de casas livres para quem chegou sem lugar (parecida com a formação padrão).
+static func _free_order(type: int) -> Array:
+	var files := [4, 3, 2, 5, 1, 6, 0, 7]
+	var ranks := [1, 0] if type == P else [0, 1]
+	var out: Array = []
+	for r in ranks:
+		for f in files:
+			out.append(RemorseGame.sq(f, r))
+	return out
 
 
 # ---------------------------------------------------------------- relíquias

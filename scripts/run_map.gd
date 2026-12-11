@@ -16,12 +16,6 @@ const TITLE_BOX := Rect2(300, 8, 180, 28)
 const RELIC_SLOT := 24.0
 const GROUND := Color("#4d2b3c")        ## chão do mapa (terra rosada, como a mesa)
 const GROUND_BAND := Color("#56303f")
-const STOP_TEXT := {
-	"chapel": "Uma capela de pedra à beira da estrada. O padre não pergunta o que vocês fizeram.",
-	"shop": "Um mascate montou banca no meio da trilha. Aceita ouro e não faz perguntas.",
-	"grave": "Um cemitério de campanha. A terra ainda está fofa. O Abade conhece as palavras certas...",
-	"tavern": "Uma taverna cheia de fumaça. Tem gente querendo lutar... e gente que bebeu demais.",
-}
 const TIP := {
 	"chapel": "Capela  -  absolve todo o exército",
 	"shop": "Mercado  -  gaste seu ouro",
@@ -82,15 +76,15 @@ func _ready() -> void:
 	_check_overlays()
 
 
-## Mostra o que estiver pendente: introdução, fim da campanha, recompensa ou parada.
+## Mostra o que estiver pendente: falas, fim da campanha, recompensa ou parada.
 func _check_overlays() -> void:
 	if layer_overlay != null:
 		return
 	var d: Dictionary = Run.data
 	if d.intro:
-		_story(Run.ACT_TITLE, Run.INTRO, "Marchar", func(): d.intro = false; Run.save())
+		_talk(Lore.INTRO, func(): d.intro = false; Run.save(); _check_overlays())
 	elif d.outcome == "loss":
-		_game_over()
+		_talk(Lore.GAME_OVER, _game_over)
 	elif d.outcome == "act_won":
 		_act_won()
 	elif not d.reward.is_empty():
@@ -99,6 +93,27 @@ func _check_overlays() -> void:
 		_relic_offer()
 	elif not Run.visit_node().is_empty():
 		_visit()
+	elif not Run.seen("first_fallen") and not d.fallen.is_empty():
+		Run.mark_seen("first_fallen")
+		var nm: String = d.fallen.back().name
+		var lines: Array = []
+		for l in Lore.FIRST_FALLEN:
+			lines.append([l[0], l[1] % nm if "%s" in l[1] else l[1]])
+		_talk(lines)
+	elif not Run.seen("first_guilt") and not Run.guilty_units().is_empty():
+		Run.mark_seen("first_guilt")
+		_talk(Lore.FIRST_GUILT)
+
+
+## Caixa de fala com retrato por cima do mapa. Sem `then`, confere o que mais está pendente.
+func _talk(lines: Array, then := Callable()) -> void:
+	hovered = []
+	layer_overlay = Dialogue.open(self, lines, func():
+		layer_overlay = null
+		if then.is_valid():
+			then.call()
+		else:
+			_check_overlays())
 
 
 func _close_overlay() -> void:
@@ -323,6 +338,46 @@ func _relic_offer() -> void:
 	col.add_child(UI.button("Deixar para trás", func(): Run.take_relic(""); _close_overlay(); _check_overlays()))
 
 
+# ---------------------------------------------------------------- formação
+
+## Antes de cada batalha: arrume as 2 primeiras fileiras. O inimigo só aparece no tabuleiro.
+func _formation(layer: int, i: int) -> void:
+	_close_overlay()
+	var node: Dictionary = Run.data.map[layer][i]
+	var vb := UI.overlay(self, "Formação", 330)
+	layer_overlay = vb.get_meta("overlay")
+	var info := "%s  -  %d peças inimigas" % [_kind_name(node.kind), node.enemy.size() + 1]
+	if node.kind == "boss":
+		info = "%s  -  poder: %s" % [Run.BOSS_NAME, Run.boss_power()[0]]
+	var il := UI.label(info, UI.FS_UI, UI.GOLD)
+	il.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(il)
+	var help := _wrap_label("Clique numa peça e depois na casa nova (ou arraste). Só as 2 primeiras fileiras; "
+		+ "o inimigo você só vê quando a batalha começar.", UI.C_DIM, 300, UI.FS_SMALL)
+	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(help)
+	var board := FormationBoard.new()
+	var cc := CenterContainer.new()
+	cc.add_child(board)
+	vb.add_child(cc)
+	var name_l := UI.label(" ", UI.FS_UI, UI.CREAM)
+	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(name_l)
+	board.info = name_l
+	board.update_info()
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	vb.add_child(row)
+	row.add_child(UI.button("Padrão", board.reset, 84))
+	row.add_child(UI.button("Voltar", func():
+		_close_overlay()
+		_check_overlays(), 84))
+	row.add_child(UI.button("Lutar!", func():
+		Run.start_battle(layer, i)
+		Fx.change_scene(GAME_SCENE), 84))
+
+
 # ---------------------------------------------------------------- paradas
 
 ## Parada no caminho. Reabre a si mesma depois de cada ação, com msg de resultado.
@@ -330,7 +385,7 @@ func _visit(msg := "") -> void:
 	_close_overlay()
 	var node := Run.visit_node()
 	var kind: String = node.kind
-	var col := _stop_panel(kind, _kind_name(kind), STOP_TEXT[kind])
+	var col := _stop_panel(kind, _kind_name(kind), Lore.STOP_TEXT[kind])
 	var again := func(m: String): _visit(m)
 	if kind in ["shop", "tavern"]:
 		var gr := _gold_row("Seu ouro: %d" % Run.data.gold)
@@ -454,21 +509,26 @@ func _unit_strip(units: Array) -> HFlowContainer:
 
 func _game_over() -> void:
 	var d: Dictionary = Run.data
-	var text := "O Rei caiu. A fronteira fica para outra geração.\n\n%d vitórias. %d soldados não voltaram para casa." \
-		% [d.wins, d.fallen.size()]
+	var text := "%s caiu, e Alvor continua amaldiçoado.\n\n%d vitórias. %d soldados não voltaram para casa." \
+		% [Lore.KING, d.wins, d.fallen.size()]
 	_story("Fim da campanha", text, "Voltar ao menu", func(): Run.clear(); Fx.change_scene(MENU_SCENE))
 
 
+## Venceu o chefe: epílogo do Ato I (cena de história) e a campanha termina.
 func _act_won() -> void:
 	var d: Dictionary = Run.data
 	var names: Array = []
 	for u in d.army:
 		if u.type != RemorseGame.KING:
 			names.append(u.name)
-	var text := "O %s se rendeu. A fronteira é de vocês.\n\n" % Run.BOSS_NAME \
-		+ "Voltaram: %s.\n" % (", ".join(names) if not names.is_empty() else "só o Rei") \
-		+ "Ficaram pelo caminho: %d.\n\n[color=#f0c9cf]O Rei sorri. Ele nunca sente culpa.\n(continua no Ato II...)[/color]" % d.fallen.size()
-	_story("Ato I concluído!", text, "Voltar ao menu", func(): Run.clear(); Fx.change_scene(MENU_SCENE))
+	var pages: Array = Lore.EPILOGUE.duplicate(true)
+	pages[-1].text = Lore.EPILOGUE_SUMMARY % [", ".join(names) if not names.is_empty() else "ninguém", d.fallen.size()]
+	var block := Control.new()   # trava o mapa enquanto a cena troca
+	block.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	block.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(block)
+	layer_overlay = block
+	Story.play(pages, MENU_SCENE, true)
 
 
 # ---------------------------------------------------------------- layout
@@ -670,8 +730,9 @@ func _gui_input(event: InputEvent) -> void:
 				hovered = []
 				_visit()
 			else:
-				Run.start_battle(hovered[0], hovered[1])
-				Fx.change_scene(GAME_SCENE)
+				var h: Array = hovered
+				hovered = []
+				_formation(h[0], h[1])
 		elif not hovered.is_empty():
 			Sfx.play("blocked")
 
@@ -952,7 +1013,7 @@ func _draw_tips() -> void:
 		var u: Dictionary = d.army[hovered_unit]
 		var label := "%s, %s%s" % [u.name, RemorseGame.NAME_PT[u.type], " (culpado)" if u.guilty else ""]
 		if u.type == RemorseGame.KING:
-			label = "O Rei. Nunca sente culpa."
+			label = "%s, o Invicto. Não sente culpa: o povo sente por ele." % u.name
 		var p := _unit_pos(hovered_unit)
 		_tip(label, Vector2(p.x + 16, p.y - 30), Vector2.ZERO)
 	for k in 3:
@@ -1020,3 +1081,173 @@ class SceneCard extends Control:
 		elif kind == "grave":
 			draw_circle(pos + Vector2(52, 78), 3, Color(UI.GOLD, 0.2 + 0.15 * sin(t * 13.0)))
 		UI.pixel_frame(self, r, UI.WINE, 2)
+
+
+## Tabuleirinho da formação: as 2 primeiras fileiras, com as peças do exército.
+## Clique numa peça e depois noutra casa (ou arraste) para trocar; salva na hora.
+class FormationBoard extends Control:
+	const SQ := 32
+	const ORIGIN := Vector2(14, 16)
+	const LIGHT := Color("#efd9b0")
+	const DARK := Color("#a9606c")
+
+	var place := {}      ## uid -> casa (0..15)
+	var units := {}      ## uid -> soldado
+	var selected := -1
+	var hovered := -1
+	var drag_from := -1
+	var drag_moved := 0.0
+	var mouse := Vector2.ZERO
+	var squash := {}     ## casa -> tempo restante do "amassadinho"
+	var t := 0.0
+	var info: Label
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(ORIGIN.x + SQ * 8 + 4, ORIGIN.y + SQ * 2 + 14)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		for u in Run.data.army:
+			units[u.uid] = u
+		place = Run.placement()
+
+	func _sq_at(p: Vector2) -> int:
+		var q := (p - ORIGIN) / SQ
+		if q.x < 0 or q.y < 0 or q.x >= 8 or q.y >= 2:
+			return -1
+		return (1 - int(q.y)) * 8 + int(q.x)
+
+	func _sq_rect(s: int) -> Rect2:
+		return Rect2(ORIGIN + Vector2(s % 8, 1 - s / 8) * SQ, Vector2(SQ, SQ))
+
+	func _uid_at(s: int) -> int:
+		for uid in place:
+			if place[uid] == s:
+				return uid
+		return -1
+
+	func _swap(a: int, b: int) -> void:
+		var ua := _uid_at(a)
+		var ub := _uid_at(b)
+		if ua >= 0:
+			place[ua] = b
+		if ub >= 0:
+			place[ub] = a
+		squash[a] = 0.18
+		squash[b] = 0.18
+		Sfx.play("move")
+		Run.set_placement(place)
+		update_info()
+
+	func reset() -> void:
+		place = Run.default_placement()
+		Run.set_placement(place)
+		selected = -1
+		for uid in place:
+			squash[place[uid]] = 0.18
+		Sfx.play("castle")
+		update_info()
+
+	func update_info() -> void:
+		if info == null:
+			return
+		var s := hovered if hovered >= 0 else selected
+		var uid := _uid_at(s) if s >= 0 else -1
+		if uid < 0:
+			info.text = "Seu exército: %d peças" % units.size()
+			return
+		var u: Dictionary = units[uid]
+		info.text = "%s, %s%s" % [u.name, RemorseGame.NAME_PT[u.type], "  (culpado)" if u.guilty else ""]
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseMotion:
+			mouse = event.position
+			if drag_from >= 0:
+				drag_moved += event.relative.length()
+			var h := _sq_at(event.position)
+			if h != hovered:
+				hovered = h
+				update_info()
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			var s := _sq_at(event.position)
+			if event.pressed:
+				if selected >= 0 and s >= 0 and s != selected:
+					_swap(selected, s)
+					selected = -1
+					drag_from = -1
+					return
+				if s >= 0 and _uid_at(s) >= 0 and s != selected:
+					selected = s
+					drag_from = s
+					drag_moved = 0.0
+					Sfx.play("select")
+				else:
+					selected = -1
+					drag_from = -1
+				update_info()
+			else:
+				if drag_from >= 0 and drag_moved > 4.0:
+					if s >= 0 and s != drag_from:
+						_swap(drag_from, s)
+					selected = -1
+				drag_from = -1
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_MOUSE_EXIT:
+			hovered = -1
+			update_info()
+
+	func _process(delta: float) -> void:
+		t += delta
+		for k in squash.keys():
+			squash[k] -= delta
+			if squash[k] <= 0.0:
+				squash.erase(k)
+		queue_redraw()
+
+	func _draw() -> void:
+		var f := UI.font()
+		var br := Rect2(ORIGIN, Vector2(SQ * 8, SQ * 2))
+		draw_rect(br.grow(3), UI.INK)
+		for s in 16:
+			var r := _sq_rect(s)
+			draw_rect(r, LIGHT if (s % 8 + s / 8) % 2 == 1 else DARK)
+			if s == selected:
+				draw_rect(r, Color(UI.GOLD, 0.3))
+				UI.pixel_frame(self, r, UI.GOLD, 2)
+			elif s == hovered:
+				UI.pixel_frame(self, r, Color(1, 1, 1, 0.6))
+		for k in 8:
+			draw_string(f, ORIGIN + Vector2(k * SQ + 14, SQ * 2 + 13), "abcdefgh"[k], HORIZONTAL_ALIGNMENT_LEFT, -1,
+				UI.FS_SMALL, UI.ROSE_L)
+		for k in 2:
+			draw_string(f, ORIGIN + Vector2(-11, (1 - k) * SQ + 19), str(k + 1), HORIZONTAL_ALIGNMENT_LEFT, -1,
+				UI.FS_SMALL, UI.ROSE_L)
+		var dragging := drag_from >= 0 and drag_moved > 4.0
+		var clouds: Array = []
+		for uid in place:
+			var s: int = place[uid]
+			var u: Dictionary = units[uid]
+			var p := _sq_rect(s).position
+			if dragging and s == drag_from:
+				draw_rect(Rect2(p, Vector2(SQ, SQ)), Color(UI.INK, 0.25))
+				continue
+			if s == selected:
+				p.y -= 2.0 + roundf(absf(sin(t * 8.0)) * 2.0)
+			var sc := Vector2.ONE
+			if squash.has(s):
+				var k: float = squash[s] / 0.18
+				sc = Vector2(1.0 + 0.2 * k, 1.0 - 0.18 * k)
+			if u.guilty:
+				UI.draw_guilt_token(self, p)
+			draw_set_transform(p + Vector2(16, 32), 0.0, sc)
+			UI.draw_piece(self, u.type, RemorseGame.WHITE, Vector2(-16, -32), false, UI.GUILT_TINT if u.guilty else Color.WHITE)
+			draw_set_transform_matrix(Transform2D.IDENTITY)
+			if u.guilty:
+				clouds.append([p, s * 0.31])
+		for cl in clouds:
+			UI.draw_guilt_cloud(self, cl[0], t, cl[1])
+		if dragging:
+			var uid := _uid_at(drag_from)
+			if uid >= 0:
+				var u: Dictionary = units[uid]
+				UI.draw_piece(self, u.type, RemorseGame.WHITE, (mouse - Vector2(16, 24)).round(), true,
+					UI.GUILT_TINT if u.guilty else Color.WHITE)

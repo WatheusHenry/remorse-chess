@@ -8,9 +8,17 @@ Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogame
 1. Godot 4.8 ou mais novo → **Importar** → selecione o `project.godot` desta pasta.
 2. **F5** para jogar (dois jogadores no mesmo PC).
 
+## História
+Aurélio, rei de Alvor, nunca tinha perdido uma batalha, e de tanto vencer ficou surdo, egoísta e soberbo. Na Batalha do Vau ele sacrificou um punhado de peões como isca; um deles sobreviveu e voltou como **Ermo, o Peão Bruxo**, que o amaldiçoou: todo soldado de Alvor que derruba um inimigo passa a carregar a culpa, e só o rei não sente nada. Enfraquecido, Alvor foi devastado por **Morvan, o Rei de Cinza**. Aurélio foge com o que sobrou para enfrentá-lo e quebrar a maldição, mas no caminho vai ter que encarar o que fez.
+
+- **Prólogo ilustrado** (7 cenas) antes da primeira campanha; dá para rever em Campanha → Prólogo.
+- **Falas com retrato** (Ermo, Aurélio, o Abade, o General Cinzento): no começo de cada campanha, antes da primeira batalha, na primeira culpa, no primeiro caído, antes do chefe e quando o rei cai.
+- **Epílogo do Ato I** ao vencer o General: a revelação das Terras de Cinza e quem voltou com o rei.
+- Todos os textos ficam em `scripts/lore.gd`; as cenas são desenhadas em `scripts/story.gd` e a caixa de fala em `scripts/dialogue.gd`.
+
 ## Telas e controles
 - **Campanha (roguelike, etapa 1):** atravesse o mapa do *Ato I - A Fronteira* até o chefe (General Cinzento).
-  - Você começa com Rei, o bispo **Abade**, Cavalo, Torre e 3 peões, cada soldado com nome (passe o mouse para ver).
+  - Você começa com o rei Aurélio, o bispo **Abade**, Cavalo, Torre e 3 peões, cada soldado com nome (passe o mouse para ver).
   - **Morte permanente:** quem é capturado sai da campanha. **A culpa continua** de uma batalha para a outra; peão promovido continua promovido.
   - **Mapa vertical:** começa embaixo e sobe por 9 camadas até o chefe no topo (role com a roda do mouse, arrastando ou com ↑/↓). Cada campanha sorteia um mapa diferente: 2 começos, 2 ou 3 caminhos por camada, posições irregulares e às vezes um gargalo onde todos os caminhos se encontram. À esquerda o exército, com vitórias, caídos e culpados no rodapé; no topo o ouro (com moeda) e as relíquias. Cada parada tem um desenho próprio (tenda, capela, barraca do mercado, cemitério, taverna, fortaleza do chefe), e o caminho tem árvores, pedras e flores.
   - Batalhas: escaramuças e tropas de elite (no mapa aparecem as peças inimigas que você vai enfrentar, com o total de peças; a elite leva um estandarte vermelho) e o chefe (fortaleza no topo, com nome e poder ao lado). Vence quem der xeque-mate **ou** deixar o inimigo só com o rei (debandada).
@@ -18,7 +26,7 @@ Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogame
     *Sem Remorso* (as peças dele nunca ficam culpadas), *Peso na Consciência* (suas 3 peças mais fortes começam culpadas),
     *Terror* (quando ele captura, suas peças vizinhas ficam culpadas), *Reforços* (um peão novo a cada 5 lances dele) e
     *Excomunhão* (seus bispos não absolvem). Poderes ficam em `Run.BOSS_POWERS`; as regras em `remorse_game.gd` (`guilt_immune`, `terror`, `no_absolve`).
-  - **Formação:** antes de cada batalha da campanha você pode reposicionar suas peças nas 2 primeiras fileiras (clique numa e depois na outra, ou arraste, para trocar de lugar). "Padrão" volta à formação automática e "Lutar!" começa. A formação fica salva para as próximas batalhas.
+  - **Formação (no mapa):** ao clicar numa batalha abre a tela de formação, com as suas 2 primeiras fileiras. Troque as peças de lugar (clique numa e depois na casa nova, ou arraste); "Padrão" volta à formação automática e "Lutar!" começa. Você monta a estratégia **antes de ver o inimigo**: ele só aparece no tabuleiro. A formação fica salva para as próximas batalhas.
   - Depois de cada vitória você ganha **ouro** (4-6; elite 8-10) e escolhe 1 de 3 voluntários para recrutar (até 15 peças). Na pausa dá para **bater em retirada**: volta ao mapa sem recompensa.
   - **Paradas no caminho** (nós sem batalha):
     - **Capela:** reza e absolve todo o exército. Sempre há uma na última camada antes do chefe.
@@ -33,7 +41,7 @@ Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogame
     - **Mortalha:** quem volta do cemitério volta sem culpa.
     - **Ferradura:** seus cavalos nunca ficam culpados.
   - Se o seu rei cai, a campanha acaba. A campanha é salva sozinha (`user://run.save`) e pode ser continuada pelo menu.
-  - Código: `scripts/run.gd` (estado, mapa, exércitos, save), `scripts/run_map.gd` (tela do mapa), modo campanha em `scripts/game.gd`.
+  - Código: `scripts/run.gd` (estado, mapa, exércitos, formação, save), `scripts/run_map.gd` (tela do mapa e da formação), modo campanha em `scripts/game.gd`.
 - **Partida livre:** a partida normal de antes.
 - **Menu principal:** Jogar, Como jogar, Configurações, Sair.
 - **Novo jogo:** contra o computador (Fácil, Médio ou Difícil; jogar de brancas, pretas ou sorteio) ou 2 jogadores no mesmo PC. A última escolha fica salva.
@@ -79,7 +87,7 @@ Como culpadas dão xeque, a peça que captura (e fica culpada) ainda pode dar xe
 ## Arte
 - Resolução de desenho 640×360, escalada para preencher a janela (stretch `canvas_items`, janela padrão 1280×720), filtro *nearest*. O filtro CRT roda na resolução da janela.
 - Peças 32×32 simples, com contorno grosso de 2px e sombreamento chapado em 3 tons (luz à esquerda, sombra à direita), em `assets/sprites/pieces.png` (linha 1 brancas, linha 2 pretas; ordem: peão, cavalo, bispo, torre, dama, rei).
-- Os sprites são gerados por `tools/gen_art.py` (peças, tabuleiro, ícones e culpa) e `tools/gen_map_art.py` (prédios, decoração, ícones e relíquias do mapa, em `assets/sprites/map.png`, recortados por `scripts/map_art.gd`), ambos com Pillow e o mesmo contorno de 2px das peças. Dá pra editar os PNGs direto no Aseprite, mas aí não rode o script de novo.
+- Os sprites são gerados por `tools/gen_art.py` (peças, tabuleiro, ícones e culpa) e `tools/gen_map_art.py` (prédios, decoração, ícones, relíquias e o Ermo, em `assets/sprites/map.png`, recortados por `scripts/map_art.gd`), ambos com Pillow e o mesmo contorno de 2px das peças. Dá pra editar os PNGs direto no Aseprite, mas aí não rode o script de novo.
 - Estilo: placas creme com contorno escuro grosso, cantos em degrau e sombra dura (`scripts/pixel_box.gd`, um `StyleBox` desenhado em código); botões são "teclas" que afundam ao clicar.
 - Tabuleiro como objeto físico: moldura com chanfro, rebites e face frontal (`tools/gen_art.py`).
 - Filtro CRT (`shaders/crt.gdshader`): linhas de varredura, curvatura, aberração cromática e vinheta, desligável em Configurações. Transição entre telas em losangos (`shaders/wipe.gdshader`). Os dois ficam no autoload `scripts/fx.gd`.

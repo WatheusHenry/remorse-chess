@@ -3,6 +3,7 @@ extends Control
 
 const GAME_SCENE := "res://scenes/game.tscn"
 const RUN_SCENE := "res://scenes/run_map.tscn"
+const MENU_SCENE := "res://scenes/menu.tscn"
 const TEX_PIECES := preload("res://assets/sprites/pieces.png")
 const TEX_ICONS := preload("res://assets/sprites/icons.png")
 const TITLE := "REMORSE"
@@ -46,25 +47,38 @@ func _ready() -> void:
 
 
 func _on_campaign() -> void:
-	if not Run.has_save():
-		Run.new_run()
-		Fx.change_scene(RUN_SCENE)
+	if not Run.has_save() and not Settings.seen_prologue:
+		_new_campaign()   # primeira vez: direto para o prólogo
 		return
 	var vb := UI.overlay(self, "Campanha", 250)
 	var layer: Control = vb.get_meta("overlay")
-	vb.add_child(UI.button("Continuar", func():
-		if Run.load_save():
-			Fx.change_scene(RUN_SCENE)))
-	vb.add_child(UI.button("Nova campanha", func():
-		layer.queue_free()
-		var cv := UI.overlay(self, "Começar de novo?", 270)
-		var cl: Control = cv.get_meta("overlay")
-		var warn := UI.label("A campanha salva será perdida.", UI.FS_UI, UI.C_DIM)
-		warn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cv.add_child(warn)
-		cv.add_child(UI.button("Sim, nova campanha", func(): Run.new_run(); Fx.change_scene(RUN_SCENE)))
-		cv.add_child(UI.button("Voltar", func(): cl.queue_free()))))
+	if Run.has_save():
+		vb.add_child(UI.button("Continuar", func():
+			if Run.load_save():
+				Fx.change_scene(RUN_SCENE)))
+		vb.add_child(UI.button("Nova campanha", func():
+			layer.queue_free()
+			var cv := UI.overlay(self, "Começar de novo?", 270)
+			var cl: Control = cv.get_meta("overlay")
+			var warn := UI.label("A campanha salva será perdida.", UI.FS_UI, UI.C_DIM)
+			warn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			cv.add_child(warn)
+			cv.add_child(UI.button("Sim, nova campanha", _new_campaign))
+			cv.add_child(UI.button("Voltar", func(): cl.queue_free()))))
+	else:
+		vb.add_child(UI.button("Nova campanha", _new_campaign))
+	vb.add_child(UI.button("Prólogo", func(): Story.play(Lore.PROLOGUE, MENU_SCENE)))
 	vb.add_child(UI.button("Voltar", func(): layer.queue_free()))
+
+
+## Nova campanha; na primeira vez passa pelo prólogo antes do mapa.
+func _new_campaign() -> void:
+	Run.new_run()
+	if Settings.seen_prologue:
+		Fx.change_scene(RUN_SCENE)
+	else:
+		Settings.set_value("seen_prologue", true)
+		Story.play(Lore.PROLOGUE, RUN_SCENE)
 
 
 func _on_play() -> void:

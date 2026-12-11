@@ -9,6 +9,7 @@ const RELIC := {"rosario": 0, "agua_benta": 1, "moeda": 2, "estandarte": 3, "mor
 const DECO_COUNT := 8   ## árvore, pinheiro, arbusto, pedras, capim, flores, árvore seca, toco
 const R_FORTRESS := Rect2(0, 52, 68, 68)
 const R_CAMP := Rect2(68, 52, 36, 36)
+const R_ERMO := Rect2(0, 120, 32, 32)   ## Ermo, o Peão Bruxo (mesmo tamanho das peças)
 
 static var _cache := {}
 

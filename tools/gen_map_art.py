@@ -9,6 +9,7 @@ Layout (em pixels; cada desenho ganha 2px de contorno em volta, como as peças):
   y 52  ícones 16x16 a partir de x 104: ouro, caveira, espada, culpa
   y 72  cenário 20x20 a partir de x 104: árvore, pinheiro, arbusto, pedras, capim, flores, árvore seca, toco
   y 92  relíquias 20x20 a partir de x 104: rosário, água benta, moeda, estandarte, mortalha, ferradura
+  y 120 personagens 32x32: Ermo, o Peão Bruxo (x 0)
 """
 import os
 
@@ -519,8 +520,44 @@ def r_ferradura():
     return s.outline()
 
 
+# ------------------------------------------------------------------ personagens 28x28 (32 com contorno)
+
+def ermo():
+    """Ermo, o Peão Bruxo: um peão de capuz e manto rasgado, com cajado."""
+    s = Spr(28, 28)
+    cloak, cloak_d, cloak_l = "#4f3f60", "#3a2c48", "#6b5a7c"
+    # cajado (atrás da mão) com a pedra pálida em cima
+    s.rect(23, 5, 23, 27, "wood_d")
+    s.rect(22, 5, 22, 26, "wood")
+    s.ell(20, 0, 25, 5, "#c9b8ff")
+    s.rect(22, 1, 23, 2, "#f1ecff")
+    # base do peão, gasta
+    s.rect(3, 24, 21, 27, "#3e3048")
+    s.rect(4, 24, 20, 24, "#56456a")
+    # manto, mais largo embaixo, com a barra rasgada
+    s.poly([(8, 12), (17, 12), (21, 24), (3, 24)], cloak)
+    for x0, x1 in ((4, 7), (9, 12), (14, 17)):
+        s.poly([(x0, 24), (x1, 24), ((x0 + x1) // 2, 20)], cloak_d)
+    s.rect(10, 18, 12, 20, cloak_l)          # remendo
+    s.px(11, 19, cloak_d)
+    s.rect(8, 15, 17, 16, "#8a6a4a")         # corda na cintura
+    s.px(16, 17, "#8a6a4a")
+    s.px(16, 18, "#8a6a4a")
+    # capuz com ponta e o rosto no escuro, só os olhos
+    s.ell(6, 2, 19, 15, cloak)
+    s.poly([(10, 4), (13, 0), (16, 4)], cloak)
+    s.rect(7, 4, 8, 11, cloak_l)
+    s.ell(9, 6, 16, 13, "#140a12")
+    s.px(11, 9, "#d8e6ff")
+    s.px(14, 9, "#d8e6ff")
+    # mão pálida segurando o cajado
+    s.rect(20, 14, 23, 16, "stone_l")
+    s.px(20, 16, "stone")
+    return s.outline()
+
+
 def main():
-    sheet = Image.new("RGBA", (312, 120), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (312, 152), (0, 0, 0, 0))
     for i, fn in enumerate([battle, elite, chapel, shop, grave, tavern]):
         sheet.paste(fn(), (52 * i, 0))
     sheet.paste(fortress(), (0, 52))
@@ -531,6 +568,7 @@ def main():
         sheet.paste(fn(), (104 + 20 * i, 72))
     for i, fn in enumerate([r_rosario, r_agua, r_moeda, r_estandarte, r_mortalha, r_ferradura]):
         sheet.paste(fn(), (104 + 20 * i, 92))
+    sheet.paste(ermo(), (0, 120))
     sheet.save(os.path.join(ROOT, "map.png"))
     return sheet.resize((sheet.width * 4, sheet.height * 4), Image.NEAREST)
 
