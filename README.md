@@ -1,6 +1,11 @@
 # Remorse Chess (protótipo 2D pixel art, Godot 4.8)
 
-![screenshot](docs/screenshot.png)
+![Tela de início do Remorse](docs/screenshot.png)
+
+<p>
+  <img src="docs/mapa.png" alt="Mapa da campanha" width="49%">
+  <img src="docs/batalha.png" alt="Batalha com peças culpadas" width="49%">
+</p>
 
 Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogamento) + mecânica de culpa.
 
