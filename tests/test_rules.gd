@@ -58,6 +58,28 @@ func _init() -> void:
 	g._spawn(_s("d3"), G.KNIGHT, G.BLACK)
 	check(not find(g, "e2", "d3").is_empty(), "rei ainda pode capturar de novo")
 
+	print("== poderes de chefe")
+	g = G.new(); g.clear_board()
+	g._spawn(_s("e1"), G.KING, G.WHITE)
+	g._spawn(_s("h8"), G.KING, G.BLACK)
+	g._spawn(_s("d4"), G.PAWN, G.WHITE)
+	g._spawn(_s("d5"), G.ROOK, G.BLACK)
+	g._spawn(_s("c4"), G.KNIGHT, G.WHITE)
+	g.guilt_immune[G.BLACK] = true
+	g.terror[G.BLACK] = true
+	g.turn = G.BLACK
+	play(g, "d5", "d4")
+	check(not g.piece_at(_s("d4")).guilty, "sem remorso: torre do chefe nao fica culpada")
+	check(g.piece_at(_s("c4")).guilty, "terror: vizinho da captura ficou culpado")
+	g = G.new(); g.clear_board()
+	g._spawn(_s("e1"), G.KING, G.WHITE)
+	g._spawn(_s("h8"), G.KING, G.BLACK)
+	g._spawn(_s("d4"), G.ROOK, G.WHITE, true)
+	g._spawn(_s("a1"), G.BISHOP, G.WHITE)
+	g.no_absolve[G.WHITE] = true
+	play(g, "a1", "c3")
+	check(g.absolving_ids().is_empty(), "excomunhao: bispo nao comeca absolvicao")
+
 	print("== culpada nao da xeque")
 	g = G.new(); g.clear_board()
 	g._spawn(_s("e1"), G.KING, G.WHITE)

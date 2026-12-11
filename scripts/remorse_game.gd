@@ -22,6 +22,11 @@ const KING := 6
 var guilty_give_check := false
 ## Campanha: quem fica só com o rei perde na hora ("debandada").
 var rout_wins := false
+## Poderes de chefe (por cor): nunca ficam culpadas / bispos não absolvem /
+## ao capturar, as peças inimigas vizinhas ficam culpadas.
+var guilt_immune := [false, false]
+var no_absolve := [false, false]
+var terror := [false, false]
 
 const LETTER := {PAWN: "", KNIGHT: "N", BISHOP: "B", ROOK: "R", QUEEN: "Q", KING: "K"}
 const NAME_PT := {PAWN: "Peão", KNIGHT: "Cavalo", BISHOP: "Bispo", ROOK: "Torre", QUEEN: "Dama", KING: "Rei"}
@@ -391,22 +396,32 @@ func make_move(m: Dictionary, promo_type := QUEEN, quick := false) -> void:
 	# culpa (o rei nunca fica culpado, capture quantas peças capturar)
 	if captured != null:
 		pending = pending.filter(func(a): return a.piece_id != captured.id and a.bishop_id != captured.id)
-	if captured != null and p.type == KING:
-		events.append("O Rei capturou %s, mas reis não sentem culpa." % NAME_PT[captured.type])
+	if captured != null and (p.type == KING or guilt_immune[color]):
+		events.append("%s capturou %s sem sentir culpa." % [NAME_PT[p.type], NAME_PT[captured.type]])
 	elif captured != null:
 		p.guilty = true
 		effects.append("guilt")
 		effect_at.append(["guilt", m.to])
 		events.append("%s capturou %s e ficou CULPADO(A)." % [NAME_PT[p.type], NAME_PT[captured.type]])
-		if p.type == BISHOP:
+		if p.type == BISHOP and not no_absolve[color]:
 			pending.append({"piece_id": p.id, "bishop_id": p.id, "created_ply": ply,
 				"complete_ply": ply + 2, "self_cleanse": true})
 			events.append("O Bispo vai limpar a própria consciência no próximo turno.")
 		# remover absolvições que dependiam da peça capturada
 		pending = pending.filter(func(a): return a.piece_id != captured.id and a.bishop_id != captured.id)
 
+	# terror: quem viu a captura de perto também fica com culpa
+	if captured != null and terror[color]:
+		for s in 64:
+			var q = board[s]
+			if q != null and q.color != color and q.type != KING and not q.guilty and adjacent(s, m.to):
+				q.guilty = true
+				effect_at.append(["guilt", s])
+				if not "guilt" in effects:
+					effects.append("guilt")
+
 	# bispo se movendo ao lado de aliados culpados inicia absolvição
-	if p.type == BISHOP:
+	if p.type == BISHOP and not no_absolve[color]:
 		for s in 64:
 			var q = board[s]
 			if q != null and q.color == color and q.guilty and q.id != p.id and adjacent(s, m.to):
@@ -529,6 +544,9 @@ func clone() -> RemorseGame:
 	g.result = result
 	g.guilty_give_check = guilty_give_check
 	g.rout_wins = rout_wins
+	g.guilt_immune = guilt_immune.duplicate()
+	g.no_absolve = no_absolve.duplicate()
+	g.terror = terror.duplicate()
 	g.last_move = last_move.duplicate()
 	return g
 

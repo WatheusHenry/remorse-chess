@@ -267,10 +267,12 @@ func _draw() -> void:
 		var node: Dictionary = map[hovered[0]][hovered[1]]
 		var title: String = {"battle": "Escaramuça", "elite": "Tropa de elite", "boss": Run.BOSS_NAME}[node.kind]
 		var tip := "%s  -  %d peças inimigas" % [title, node.enemy.size()]
+		if node.kind == "boss":
+			tip = "%s  -  poder: %s" % [title, Run.boss_power()[0]]
 		if node.done:
 			tip = title + "  (vencida)"
 		var r := _node_rect(hovered[0], hovered[1])
-		var w := 210.0
+		var w := f.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_TEXT).x + 24
 		var tp := Vector2(clampf(r.get_center().x - w / 2, 8, 632 - w), r.end.y + 8)
 		UI.plaque_box().draw(ci, Rect2(tp, Vector2(w, 26)))
 		draw_string(f, tp + Vector2(0, 18), tip, HORIZONTAL_ALIGNMENT_CENTER, w, UI.FS_TEXT, UI.INK)

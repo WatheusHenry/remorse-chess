@@ -25,6 +25,16 @@ const INTRO := "A guerra contra o Reino Cinzento já dura sete invernos.\n\n" \
 	+ "O Rei dá as ordens. Quem captura, quem fere, quem carrega o peso, são vocês.\n\n" \
 	+ "Você é o [color=#ffe48a]Abade[/color]. Seu dever é atravessar a fronteira e trazer estes soldados de volta... de preferência inteiros."
 
+## Poderes do chefe: cada campanha sorteia um.
+const BOSS_POWERS := {
+	"sem_remorso": ["Sem Remorso", "As peças do General nunca ficam culpadas."],
+	"peso": ["Peso na Consciência", "Suas 3 peças mais fortes começam a batalha culpadas."],
+	"terror": ["Terror", "Quando o General captura, suas peças vizinhas ficam culpadas."],
+	"reforcos": ["Reforços", "A cada 5 lances do General, um peão novo entra do lado dele."],
+	"excomunhao": ["Excomunhão", "Seus bispos não conseguem absolver nesta batalha."],
+}
+const REINFORCE_EVERY := 5
+
 ## Estado (Dictionary para salvar fácil com store_var)
 var data := {}
 
@@ -45,6 +55,9 @@ func load_save() -> bool:
 	if typeof(d) != TYPE_DICTIONARY or not d.has("army"):
 		return false
 	data = d
+	var boss: Dictionary = data.map[-1][0]
+	if not boss.has("power"):   # save antigo, de antes dos poderes
+		boss.power = BOSS_POWERS.keys().pick_random()
 	return true
 
 
@@ -99,7 +112,8 @@ func _gen_map(rng: RandomNumberGenerator) -> void:
 				"enemy": _gen_enemy(rng, layer, kind), "ai": _ai_for(layer, kind)})
 		map.append(nodes)
 	map.append([{"kind": "boss", "done": false, "links": [],
-		"enemy": [Q, R, R, B, N, P, P, P, P, P, P], "ai": 1}])
+		"enemy": [Q, R, R, B, N, P, P, P, P, P, P], "ai": 1,
+		"power": BOSS_POWERS.keys()[rng.randi() % BOSS_POWERS.size()]}])
 	# cada nó liga a 1 ou 2 nós da próxima camada (os mais próximos), sem deixar órfãos
 	for layer in map.size() - 1:
 		var a: Array = map[layer]
@@ -218,6 +232,11 @@ func take_reward(type: int) -> void:
 		_add_unit(type)
 	data.reward = []
 	save()
+
+
+## [nome, descrição] do poder do chefe desta campanha.
+func boss_power() -> Array:
+	return BOSS_POWERS[data.map[-1][0].power]
 
 
 func unit_by_uid(uid: int) -> Dictionary:

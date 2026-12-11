@@ -70,6 +70,8 @@ const AI_MIN_THINK_MS := 450      ## nem a IA fácil responde "instantâneo"
 var ai_color := -1                ## -1 = dois jogadores
 var run_mode := false             ## batalha da campanha
 var start_counts := [START_COUNT, START_COUNT]
+var boss_power := ""              ## poder do chefe nesta batalha (campanha)
+var boss_moves := 0
 var unit_of := {}                 ## id da peça no tabuleiro -> soldado do exército (campanha)
 var ai_level := 1
 var ai_thread: Thread
@@ -154,6 +156,60 @@ func _setup_run_battle() -> void:
 		game._spawn(e[0], enemy[e[1]], RemorseGame.BLACK)
 	ai_color = RemorseGame.BLACK
 	ai_level = node.ai
+	boss_power = node.get("power", "")
+	boss_moves = 0
+	match boss_power:
+		"sem_remorso":
+			game.guilt_immune[RemorseGame.BLACK] = true
+		"terror":
+			game.terror[RemorseGame.BLACK] = true
+		"excomunhao":
+			game.no_absolve[RemorseGame.WHITE] = true
+		"peso":
+			var mine: Array = []
+			for s in 64:
+				var p = game.piece_at(s)
+				if p != null and p.color == RemorseGame.WHITE and p.type != RemorseGame.KING:
+					mine.append(p)
+			mine.sort_custom(func(a, b): return Run.VALUE[a.type] > Run.VALUE[b.type])
+			for p in mine.slice(0, 3):
+				p.guilty = true
+	if boss_power != "":
+		_announce_boss.call_deferred()
+
+
+func _announce_boss() -> void:
+	var pw: Array = Run.BOSS_POWERS[boss_power]
+	var vb := UI.overlay(self, Run.BOSS_NAME, 320)
+	pause_layer = vb.get_meta("overlay")
+	var name_l := UI.label("Poder: " + pw[0], UI.FS_TEXT, UI.GOLD)
+	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(name_l)
+	var d := UI.label(pw[1])
+	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	d.autowrap_mode = TextServer.AUTOWRAP_WORD
+	d.custom_minimum_size.x = 300
+	vb.add_child(d)
+	vb.add_child(UI.button("Lutar!", _close_pause))
+
+
+## Poder "Reforços": um peão novo na fileira de peões do chefe, numa casa livre.
+func _reinforce() -> void:
+	var free: Array = []
+	for f in 8:
+		var s := RemorseGame.sq(f, 6)
+		if game.piece_at(s) == null:
+			free.append(s)
+	if free.is_empty():
+		return
+	var s: int = free.pick_random()
+	var p := game._spawn(s, RemorseGame.PAWN, RemorseGame.BLACK)
+	p.moved = true
+	start_counts[RemorseGame.BLACK][RemorseGame.PAWN] = start_counts[RemorseGame.BLACK].get(RemorseGame.PAWN, 0) + 1
+	squash[p.id] = SQUASH_TIME
+	_dust(_sq_pos(s) + Vector2(16, 30), 8, [UI.CREAM, UI.ROSE_L])
+	_popup("Reforços!", _sq_pos(s) + Vector2(16, 0), Color("#ff6f86"))
+	Sfx.play("pop")
 
 
 func _survivors() -> Array:
@@ -338,6 +394,12 @@ func _draw() -> void:
 	var bottom := RemorseGame.BLACK if flipped else RemorseGame.WHITE
 	_draw_side(bottom, Vector2(102, 266), Vector2(470, 300), 1)
 	_draw_side(1 - bottom, Vector2(474, 20), Vector2(100, 20), -1)
+	if boss_power != "":
+		var pw: String = "Poder: " + Run.BOSS_POWERS[boss_power][0]
+		var w := f.get_string_size(pw, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_TEXT).x + 24
+		var pr := Rect2(roundf(320 - w / 2), 2, w, 24)
+		_gold_box.draw(get_canvas_item(), pr)
+		draw_string(f, pr.position + Vector2(0, 17), pw, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, UI.FS_TEXT, UI.INK)
 	draw_texture(TEX_BOARD, BOARD_POS)
 
 	var absolving := game.absolving_ids()
@@ -738,6 +800,10 @@ func _land() -> void:
 		var k := game.find_king(game.turn)
 		get_tree().create_timer(delay + 0.1).timeout.connect(
 			_popup.bind(POPUP.check[0], _sq_pos(k) + Vector2(SQ / 2, 0), POPUP.check[1]))
+	if boss_power == "reforcos" and game.result == "" and game.turn == RemorseGame.WHITE:
+		boss_moves += 1
+		if boss_moves % Run.REINFORCE_EVERY == 0:
+			_reinforce()   # na hora: é a vez do jogador, a IA não está pensando
 	if game.result != "":
 		get_tree().create_timer(1.1).timeout.connect(_open_end)
 

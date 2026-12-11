@@ -13,6 +13,10 @@ Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogame
   - Você começa com Rei, o bispo **Abade**, Cavalo, Torre e 3 peões, cada soldado com nome (passe o mouse para ver).
   - **Morte permanente:** quem é capturado sai da campanha. **A culpa continua** de uma batalha para a outra; peão promovido continua promovido.
   - Batalhas: escaramuças (peão no mapa), tropas de elite (cavalo) e o chefe (rei vermelho). Vence quem der xeque-mate **ou** deixar o inimigo só com o rei (debandada).
+  - **O chefe sorteia um poder** a cada campanha (aparece no mapa, ao passar o mouse, e é anunciado no começo da luta):
+    *Sem Remorso* (as peças dele nunca ficam culpadas), *Peso na Consciência* (suas 3 peças mais fortes começam culpadas),
+    *Terror* (quando ele captura, suas peças vizinhas ficam culpadas), *Reforços* (um peão novo a cada 5 lances dele) e
+    *Excomunhão* (seus bispos não absolvem). Poderes ficam em `Run.BOSS_POWERS`; as regras em `remorse_game.gd` (`guilt_immune`, `terror`, `no_absolve`).
   - Depois de cada vitória, escolha 1 de 3 voluntários para recrutar (até 15 peças). Na pausa dá para **bater em retirada**: volta ao mapa sem recompensa.
   - Se o seu rei cai, a campanha acaba. A campanha é salva sozinha (`user://run.save`) e pode ser continuada pelo menu.
   - Código: `scripts/run.gd` (estado, mapa, exércitos, save), `scripts/run_map.gd` (tela do mapa), modo campanha em `scripts/game.gd`.
