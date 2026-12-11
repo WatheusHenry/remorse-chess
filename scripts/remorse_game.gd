@@ -43,6 +43,7 @@ var result := ""          ## "" = em andamento; senão texto do resultado
 var move_log: Array = []  ## Strings
 var last_move := {}
 var events: Array = []    ## mensagens geradas pelo último lance
+var effects: Array = []   ## tags do último lance para sons/animações: move, capture, castle, promote, guilt, absolve_start, absolved, interrupted, check, mate, draw
 var _history: Array = []  ## snapshots para desfazer
 
 
@@ -354,6 +355,7 @@ func _is_safe(m: Dictionary, color: int) -> bool:
 func make_move(m: Dictionary, promo_type := QUEEN) -> void:
 	_history.append(_snapshot())
 	events.clear()
+	effects.clear()
 	var p = board[m.from]
 	var color: int = p.color
 	var captured = board[m.capture] if m.capture >= 0 else null
@@ -375,6 +377,7 @@ func make_move(m: Dictionary, promo_type := QUEEN) -> void:
 		board[sq(rt, r)].last_moved_ply = ply
 	if m.promo:
 		p.type = promo_type
+		effects.append("promote")
 		events.append("%s promoveu a %s!" % [NAME_PT[PAWN], NAME_PT[promo_type]])
 
 	ep_square = (m.from + m.to) / 2 if m.double else -1
@@ -382,6 +385,7 @@ func make_move(m: Dictionary, promo_type := QUEEN) -> void:
 	# culpa
 	if captured != null:
 		p.guilty = true
+		effects.append("guilt")
 		events.append("%s capturou %s e ficou CULPADO(A)." % [NAME_PT[p.type], NAME_PT[captured.type]])
 		if p.type == BISHOP:
 			pending.append({"piece_id": p.id, "bishop_id": p.id, "created_ply": ply,
@@ -397,10 +401,13 @@ func make_move(m: Dictionary, promo_type := QUEEN) -> void:
 			if q != null and q.color == color and q.guilty and q.id != p.id and adjacent(s, m.to):
 				pending.append({"piece_id": q.id, "bishop_id": p.id, "created_ply": ply,
 					"complete_ply": ply + 2, "self_cleanse": false})
+				effects.append("absolve_start")
 				events.append("Bispo começou a absolver %s em %s." % [NAME_PT[q.type], sq_name(s)])
 
 	# concluir absolvições cujo prazo é o fim deste lance
 	_resolve_pending()
+
+	effects.push_front("capture" if captured != null else ("castle" if m.castle != "" else "move"))
 
 	# notação
 	var note := _notation(m, p, captured, promo_type)
@@ -413,11 +420,14 @@ func make_move(m: Dictionary, promo_type := QUEEN) -> void:
 	if in_check(turn):
 		if opp_moves.is_empty():
 			note += "#"
+			effects.append("mate")
 			result = "Xeque-mate! %s vencem." % COLOR_PT[color]
 		else:
 			note += "+"
+			effects.append("check")
 	elif opp_moves.is_empty():
 		result = "Afogamento (stalemate). Empate."
+		effects.append("draw")
 	move_log.append(note)
 
 
@@ -436,16 +446,20 @@ func _resolve_pending() -> void:
 		var piece = board[ps]
 		if a.self_cleanse:
 			piece.guilty = false
+			effects.append("absolved")
 			events.append("O Bispo em %s absolveu a si mesmo." % sq_name(ps))
 			continue
 		var bishop = board[bs]
 		if bishop.type != BISHOP or bishop.last_moved_ply != a.created_ply:
+			effects.append("interrupted")
 			events.append("Absolvição de %s interrompida (o bispo saiu)." % NAME_PT[piece.type])
 			continue
 		if not adjacent(ps, bs):
+			effects.append("interrupted")
 			events.append("Absolvição de %s interrompida (não está mais ao lado do bispo)." % NAME_PT[piece.type])
 			continue
 		piece.guilty = false
+		effects.append("absolved")
 		events.append("%s em %s foi ABSOLVIDO(A) e pode capturar de novo." % [NAME_PT[piece.type], sq_name(ps)])
 	pending = keep
 
@@ -497,3 +511,4 @@ func undo() -> void:
 	move_log = s.log
 	last_move = s.last
 	events = ["Lance desfeito."]
+	effects = ["undo"]

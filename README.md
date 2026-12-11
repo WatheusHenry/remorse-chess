@@ -11,7 +11,7 @@ Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogame
 ## Controles
 - Clique na peça, depois na casa de destino. Pontos = lances; anéis = capturas.
 - **✕ vermelho** = captura que a peça faria, mas a culpa bloqueia.
-- **R** novo jogo · **Z** desfazer · botão **Virar** gira o tabuleiro.
+- **R** novo jogo · **Z** desfazer · **M** liga/desliga som · **F11** tela cheia · botão **Virar** gira o tabuleiro.
 
 ## Legenda visual
 - **Ficha vermelha** embaixo da peça + **lágrima** = peça culpada (não captura).
@@ -36,10 +36,15 @@ Xadrez completo (roque, en passant, promoção com escolha, xeque, mate, afogame
 Atenção: com "culpadas não dão xeque", **um lance de captura nunca dá xeque com a peça que capturou** (ela fica culpada na hora). Por exemplo, Dxf7 no mate do pastor não é mate. Os mates precisam vir de lances sem captura ou de xeque descoberto. Vale testar as duas opções.
 
 ## Arte
-- Resolução interna 640×360, escalada em múltiplos inteiros (janela padrão 1280×720), filtro *nearest*.
+- Resolução interna 640×360, escalada para preencher a janela (janela padrão 1280×720), filtro *nearest*.
+  Para pixels 100% uniformes, troque `display/window/stretch/scale_mode` para `integer` (o jogo fica menor em janelas que não são múltiplo de 640×360).
 - Peças 32×32 em `assets/sprites/pieces.png` (linha 1 brancas, linha 2 pretas; ordem: peão, cavalo, bispo, torre, dama, rei).
 - Os sprites são gerados por `tools/gen_art.py` (Pillow). Dá pra editar os PNGs direto no Aseprite, mas aí não rode o script de novo.
 - Fonte: [Jersey 10](https://fonts.google.com/specimen/Jersey+10) (SIL Open Font License, ver `assets/fonts/OFL.txt`).
+
+## Sons
+- Efeitos chiptune sintetizados por `tools/gen_sfx.py` (numpy) em `assets/sfx/`: lance, captura, roque, culpa (duas notas tristes), início e fim da absolvição, absolvição interrompida, xeque, mate, empate, promoção, captura bloqueada, desfazer, seleção e cliques de botão.
+- `scripts/sfx.gd` toca os efeitos do lance em sequência (ex.: captura → culpa → xeque) a partir de `RemorseGame.effects`.
 
 ## Estrutura
 - `scripts/remorse_game.gd` — regras (sem dependência de interface; dá pra reaproveitar na versão 3D).

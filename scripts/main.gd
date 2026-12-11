@@ -48,6 +48,8 @@ var events_label: RichTextLabel
 var log_label: RichTextLabel
 var undo_btn: Button
 var check_btn: Button
+var sound_btn: Button
+var sfx: Sfx
 
 
 func _ready() -> void:
@@ -55,6 +57,8 @@ func _ready() -> void:
 	FONT.hinting = TextServer.HINTING_NONE
 	FONT.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
 	theme = _make_theme()
+	sfx = Sfx.new()
+	add_child(sfx)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_panel()
 	_refresh_panel()
@@ -114,7 +118,9 @@ func _build_panel() -> void:
 	hb.add_child(_button("Novo", _on_new_game))
 	undo_btn = _button("Desfazer", _on_undo)
 	hb.add_child(undo_btn)
-	hb.add_child(_button("Virar", func(): flipped = not flipped; queue_redraw()))
+	hb.add_child(_button("Virar", func(): flipped = not flipped))
+	sound_btn = _button("Som", _on_toggle_sound)
+	hb.add_child(sound_btn)
 
 	check_btn = _button("", _on_toggle_check)
 	check_btn.tooltip_text = "Desligado (padrão): culpadas não ameaçam ninguém, nem o rei.\nLigado: culpadas não capturam, mas ainda dão xeque e mate."
@@ -139,6 +145,7 @@ func _button(text: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(func(): sfx.play("ui"))
 	b.pressed.connect(cb)
 	return b
 
@@ -321,14 +328,19 @@ func _gui_input(event: InputEvent) -> void:
 		if m.to == s:
 			if m.promo:
 				promo_pending = m
+				sfx.play("select")
 			else:
 				_commit(m)
 			return
+	if s in blocked:
+		sfx.play("blocked")
+		return
 	var p = game.piece_at(s)
 	if p != null and p.color == game.turn and s != selected:
 		selected = s
 		moves = game.legal_moves(s)
 		blocked = game.blocked_captures(s)
+		sfx.play("select")
 	else:
 		_deselect()
 
@@ -339,6 +351,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_on_new_game()
 		elif event.keycode == KEY_Z:
 			_on_undo()
+		elif event.keycode == KEY_M:
+			_on_toggle_sound()
+		elif event.keycode == KEY_F11:
+			var w := get_window()
+			w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 
 
 func _deselect() -> void:
@@ -349,6 +366,7 @@ func _deselect() -> void:
 
 func _commit(m: Dictionary, promo := RemorseGame.QUEEN) -> void:
 	game.make_move(m, promo)
+	sfx.play_effects(game.effects)
 	promo_pending = {}
 	_deselect()
 	_refresh_panel()
@@ -363,10 +381,18 @@ func _on_new_game() -> void:
 
 
 func _on_undo() -> void:
+	if not game.can_undo():
+		return
 	game.undo()
+	sfx.play_effects(game.effects)
 	promo_pending = {}
 	_deselect()
 	_refresh_panel()
+
+
+func _on_toggle_sound() -> void:
+	sfx.muted = not sfx.muted
+	sound_btn.text = "Mudo" if sfx.muted else "Som"
 
 
 func _on_toggle_check() -> void:
