@@ -65,13 +65,13 @@ def knight(d, det):
 
 
 def bishop(d, det):
-    d.ellipse([14, 1, 17, 4], fill=1)
-    d.polygon([(15, 4), (16, 4), (21, 9), (21, 13), (10, 13), (10, 9)], fill=1)
-    d.ellipse([10, 7, 21, 16], fill=1)
+    d.ellipse([14, 2, 17, 5], fill=1)
+    d.polygon([(15, 5), (16, 5), (21, 10), (21, 13), (10, 13), (10, 10)], fill=1)
+    d.ellipse([10, 8, 21, 16], fill=1)
     d.ellipse([9, 16, 22, 19], fill=1)
     d.polygon([(13, 19), (18, 19), (21, 21), (10, 21)], fill=1)
     base(d)
-    det.line([(19, 8), (15, 12)], fill=1)    # fenda da mitra
+    det.line([(19, 9), (16, 12)], fill=1)    # fenda da mitra
     det.line([(10, 17), (21, 17)], fill=1)
 
 
@@ -86,9 +86,9 @@ def rook(d, det):
 
 def queen(d, det):
     for x in (7, 24):
-        d.ellipse([x - 2, 2, x + 1, 5], fill=1)
-    d.ellipse([14, 1, 17, 4], fill=1)
-    d.polygon([(6, 5), (12, 10), (15, 4), (16, 4), (19, 10), (25, 5), (22, 14), (9, 14)], fill=1)
+        d.ellipse([x - 2, 3, x + 1, 6], fill=1)
+    d.ellipse([14, 2, 17, 5], fill=1)
+    d.polygon([(6, 6), (12, 10), (15, 5), (16, 5), (19, 10), (25, 6), (22, 14), (9, 14)], fill=1)
     d.polygon([(10, 14), (21, 14), (18, 18), (13, 18)], fill=1)
     d.ellipse([9, 17, 22, 20], fill=1)
     base(d)
@@ -97,8 +97,8 @@ def queen(d, det):
 
 
 def king(d, det):
-    d.rectangle([14, 0, 17, 10], fill=1)
-    d.rectangle([10, 2, 21, 5], fill=1)
+    d.rectangle([14, 2, 17, 10], fill=1)
+    d.rectangle([10, 4, 21, 6], fill=1)
     d.polygon([(11, 10), (20, 10), (23, 13), (21, 17), (10, 17), (8, 13)], fill=1)
     d.ellipse([9, 16, 22, 19], fill=1)
     d.polygon([(12, 19), (19, 19), (21, 21), (10, 21)], fill=1)
