@@ -7,6 +7,7 @@ const BUILDING := {"battle": 0, "elite": 1, "chapel": 2, "shop": 3, "grave": 4, 
 const ICON := {"gold": 0, "skull": 1, "sword": 2, "guilt": 3}
 const RELIC := {"rosario": 0, "agua_benta": 1, "moeda": 2, "estandarte": 3, "mortalha": 4, "ferradura": 5}
 const DECO_COUNT := 8   ## árvore, pinheiro, arbusto, pedras, capim, flores, árvore seca, toco
+const CHIMNEY := Vector2(36, 7)   ## saída de fumaça no sprite da taverna
 const R_FORTRESS := Rect2(0, 52, 68, 68)
 const R_CAMP := Rect2(68, 52, 36, 36)
 const R_ERMO := Rect2(0, 120, 32, 32)   ## Ermo, o Peão Bruxo (mesmo tamanho das peças)
@@ -49,3 +50,10 @@ static func tex(r: Rect2) -> AtlasTexture:
 ## Desenha um ícone 16x16 (ouro, caveira...) com o canto em pos.
 static func draw_icon(ci: CanvasItem, name: String, pos: Vector2) -> void:
 	ci.draw_texture_rect_region(TEX, Rect2(pos, Vector2(16, 16)), icon(name))
+
+
+static func draw_smoke(ci: CanvasItem, pos: Vector2, t: float, zoom := 1.0) -> void:
+	for k in 3:
+		var f := fmod(t * 0.5 + k / 3.0, 1.0)
+		var p := pos + (CHIMNEY + Vector2(sin(f * 6.0 + k) * 2.0, -f * 12.0)) * zoom
+		ci.draw_circle(p.round(), (1.0 + f * 1.5) * zoom, Color(UI.CREAM_D, (1.0 - f) * 0.6))

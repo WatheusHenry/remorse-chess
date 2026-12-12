@@ -109,7 +109,10 @@ func _on_campaign() -> void:
 	if Run.has_save():
 		vb.add_child(UI.button("Continuar", func():
 			if Run.load_save():
-				Fx.change_scene(GAME_SCENE if Run.in_opening() and Run.data.outcome == "" else RUN_SCENE)))
+				if Run.data.outcome == "loss":   # derrotas salvas por versões anteriores
+					Fx.change_scene(Defeat.SCENE)
+				else:
+					Fx.change_scene(GAME_SCENE if Run.in_opening() else RUN_SCENE)))
 		vb.add_child(UI.button("Nova campanha", func():
 			layer.queue_free()
 			var cv := UI.overlay(self, "Começar de novo?", 270)

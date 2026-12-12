@@ -994,18 +994,20 @@ func _open_run_end() -> void:
 		outcome = "win" if game.turn == ai_color else "loss"
 	var opening := Run.in_opening()
 	Run.end_battle(outcome, _survivors())
+	if outcome == "loss":
+		Run.data.last_report.reason = "Debandada" if game.result.begins_with("Debandada") else "Xeque-mate"
+		Fx.change_scene(Defeat.SCENE)
+		return
 	if opening and outcome == "win":
 		# O próprio mapa mostra vitória, baixas e recrutamento.
 		Fx.change_scene(RUN_SCENE)
 		return
 	var fallen: Array = Run.data.last_report.fallen
-	var title: String = {"win": "Vitória!", "loss": "Derrota...", "draw": "Empate"}[outcome]
+	var title := "Vitória!" if outcome == "win" else "Empate"
 	var vb := UI.overlay(self, title, 300)
 	end_layer = vb.get_meta("overlay")
 	var lines := game.result
-	if outcome == "loss":
-		lines = "%s caiu. A campanha termina aqui." % Lore.KING
-	elif outcome == "draw":
+	if outcome == "draw":
 		lines = "Ninguém venceu. Vocês recuam, mas o inimigo continua barrando o caminho."
 	var msg := UI.label(lines)
 	msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1020,9 +1022,6 @@ func _open_run_end() -> void:
 	if opening and outcome == "draw":
 		vb.add_child(UI.button("Tentar de novo", func(): Fx.change_scene(scene_file_path)))
 		vb.add_child(UI.button("Voltar ao menu", func(): Fx.change_scene(MENU_SCENE)))
-	elif opening and outcome == "loss":
-		vb.add_child(UI.button("Voltar ao menu", func(): Run.clear(); Fx.change_scene(MENU_SCENE)))
-		Dialogue.open(self, Lore.GAME_OVER, Callable())
 	else:
 		vb.add_child(UI.button("Continuar", func(): Fx.change_scene(RUN_SCENE)))
 

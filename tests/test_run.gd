@@ -114,6 +114,45 @@ func _check_rewards(run) -> void:
 		"fechar o resumo mantém a relíquia e não repete a vitória")
 
 
+func _check_defeat(run) -> void:
+	# Evita que a primeira partida altere as preferências locais durante o teste.
+	var settings = root.get_node("Settings")
+	var onboarded: bool = settings.onboarded
+	settings.onboarded = true
+	for opening in [true, false]:
+		run.new_run()
+		if not opening:
+			run.data.wins = 1
+			run.start_battle(1, 0)
+		change_scene_to_file("res://scenes/game.tscn")
+		await scene_changed
+		var board = current_scene.game
+		board.board[12] = null   # um peão caiu
+		board.result = "Xeque-mate! Pretas vencem."
+		current_scene._open_end()
+		check(not run.has_save(), "a derrota remove o save antes da transição")
+		await create_timer(0.9).timeout
+		check(current_scene.scene_file_path == "res://scenes/defeat.tscn", "derrota vai direto ao resumo")
+		if current_scene.scene_file_path != "res://scenes/defeat.tscn":
+			break
+		var expected := ["1/10", "0", "5", "1"] if opening else ["2/10", "1", "5", "1"]
+		check(current_scene._stats == expected and not run.active(), "o resumo conta os soldados sem incluir o rei")
+		if opening:
+			var buttons := current_scene.find_children("*", "Button", true, false)
+			check(buttons.size() == 1 and buttons[0].text == "Voltar ao menu", "única ação volta ao menu")
+			if not buttons.is_empty():
+				buttons[0].pressed.emit()
+		else:
+			current_scene._time = current_scene.RETURN_TIME
+		await create_timer(0.9).timeout
+		check(current_scene.scene_file_path == "res://scenes/menu.tscn" and not run.has_save(),
+			"volta ao menu pelo botão" if opening else "volta ao menu ao fim da contagem")
+	settings.onboarded = onboarded
+	for player in root.get_node("Music").get_children():
+		player.stop()
+	await create_timer(0.25).timeout
+
+
 func _run() -> void:
 	var run = root.get_node("Run")
 	var saved_path: String = ProjectSettings.globalize_path(run.PATH)
@@ -233,6 +272,9 @@ func _run() -> void:
 			rising = false
 	print("    força média por camada: ", curve)
 	check(rising, "a força média sobe a cada camada")
+
+	print("== derrota e volta ao menu")
+	await _check_defeat(run)
 
 	# devolve o save do jogador como estava
 	run.data = {}

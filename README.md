@@ -51,7 +51,7 @@ Aurélio, rei de Alvor, nunca tinha perdido uma batalha, e de tanto vencer ficou
     - **Estandarte:** um peão mercenário extra em cada batalha.
     - **Mortalha:** quem volta do cemitério volta sem culpa.
     - **Ferradura:** seus cavalos nunca ficam culpados.
-  - Se o seu rei cai, a campanha acaba. A campanha é salva sozinha (`user://run.save`) e pode ser continuada pelo menu.
+  - A campanha é salva automaticamente em `user://run.save`. Uma derrota por xeque-mate ou debandada encerra a campanha e remove esse save. A tela final mostra a etapa, as vitórias, os sobreviventes e os caídos. Após 15 segundos, o jogo volta ao menu principal. Para voltar antes, clique em **Voltar ao menu** ou pressione Enter, Espaço ou Esc.
   - Código: `scripts/run.gd` (estado, mapa, exércitos, formação, save), `scripts/run_map.gd` (tela do mapa e da formação), modo campanha em `scripts/game.gd`.
 - **Partida livre:** a partida normal de antes.
 - **Tela de início:** o título REMORSE (logo em pixel art, `tools/gen_logo.py` → `assets/sprites/logo.png`) com uma nuvem de culpa chovendo no "O"; menu com ícones (Campanha, Partida livre, Como jogar, Configurações, Sair), barra de seleção animada, descrição do item e navegação por mouse ou teclado (setas/W/S + Enter). Ao lado, a cena do jogo: o rei sem culpa no morro, ao luar, e o povo embaixo, cada um com a sua nuvem; ao fundo Alvor em ruínas e o Ermo olhando de longe.
@@ -98,7 +98,7 @@ Como culpadas dão xeque, a peça que captura (e fica culpada) ainda pode dar xe
 ## Arte
 - Resolução de desenho 640×360, escalada para preencher a janela (stretch `canvas_items`, janela padrão 1280×720), filtro *nearest*. O filtro CRT roda na resolução da janela.
 - Peças 32×32 simples, com contorno grosso de 2px e sombreamento chapado em 3 tons (luz à esquerda, sombra à direita), em `assets/sprites/pieces.png` (linha 1 brancas, linha 2 pretas; ordem: peão, cavalo, bispo, torre, dama, rei).
-- Os sprites são gerados por `tools/gen_art.py` (peças, tabuleiro, ícones e culpa) e `tools/gen_map_art.py` (prédios, decoração, ícones, relíquias, o Ermo e os ícones do menu, em `assets/sprites/map.png`, recortados por `scripts/map_art.gd`), ambos com Pillow e o mesmo contorno de 2px das peças. Dá pra editar os PNGs direto no Aseprite, mas aí não rode o script de novo.
+- As peças, o tabuleiro e os ícones de partida vêm de `tools/gen_art.py`. As oito estruturas da campanha têm cores próprias e mantêm o contorno de 2 px e o sombreado em três tons das peças. Edite as silhuetas e as cores dos materiais em `tools/gen_map_art.py` e rode `python3 tools/gen_map_art.py` para gerar `assets/sprites/map.png` com as estruturas, a decoração, os ícones, as relíquias e o Ermo. Os scripts usam Pillow. Os recortes ficam em `scripts/map_art.gd`.
 - Estilo: placas creme com contorno escuro grosso, cantos em degrau e sombra dura (`scripts/pixel_box.gd`, um `StyleBox` desenhado em código); botões são "teclas" que afundam ao clicar. Plaquinhas com texto usam `UI.draw_plaque`, que centraliza pela altura das maiúsculas da fonte para nada sair cortado.
 - Tabuleiro como objeto físico: moldura com chanfro, rebites e face frontal (`tools/gen_art.py`).
 - Filtro CRT (`shaders/crt.gdshader`): linhas de varredura, curvatura, aberração cromática e vinheta, desligável em Configurações. Transição entre telas em losangos (`shaders/wipe.gdshader`). Os dois ficam no autoload `scripts/fx.gd`.

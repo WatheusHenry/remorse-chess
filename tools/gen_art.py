@@ -110,31 +110,38 @@ ORDER = [pawn, knight, bishop, rook, queen, king]  # = tipos 1..6 no jogo
 
 
 def render_piece(fn, pal):
-    """Silhueta -> sprite: contorno grosso de 2px e sombreamento chapado em 3 tons
-    (luz à esquerda e no topo, sombra à direita e embaixo)."""
-    mask = Image.new("1", (S, S), 0)
-    det = Image.new("1", (S, S), 0)
+    return render_sprite(fn, S, pal[0], {1: pal[1:]})
+
+
+def render_sprite(fn, size, ink, materials):
+    """O índice da máscara escolhe o material (0 = transparente).
+    A silhueta inteira define o contorno de 2px e a direção da luz.
+    """
+    mask = Image.new("L", (size, size), 0)
+    det = Image.new("1", (size, size), 0)
     fn(ImageDraw.Draw(mask), ImageDraw.Draw(det))
     m = mask.load()
     dt = det.load()
-    inside = lambda x, y: 0 <= x < S and 0 <= y < S and m[x, y]
-    c = [rgba(h) for h in pal]
+    inside = lambda x, y: 0 <= x < size and 0 <= y < size and m[x, y]
+    outline = rgba(ink)
+    colors = {k: tuple(rgba(h) for h in shades) for k, shades in materials.items()}
     # anel 1: 8 vizinhos; anel 2: 4 vizinhos do anel 1 (fica arredondado)
-    ring1 = {(x, y) for y in range(S) for x in range(S) if not inside(x, y)
+    ring1 = {(x, y) for y in range(size) for x in range(size) if not inside(x, y)
              and any(inside(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1))}
     ring2 = {(x + dx, y + dy) for x, y in ring1 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
-             if 0 <= x + dx < S and 0 <= y + dy < S and not inside(x + dx, y + dy)} - ring1
-    out = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+             if 0 <= x + dx < size and 0 <= y + dy < size and not inside(x + dx, y + dy)} - ring1
+    out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     o = out.load()
     for x, y in ring1 | ring2:
-        o[x, y] = c[0]
-    for y in range(S):
-        for x in range(S):
+        o[x, y] = outline
+    for y in range(size):
+        for x in range(size):
             if not inside(x, y):
                 continue
             if dt[x, y]:
-                o[x, y] = c[0]
+                o[x, y] = outline
                 continue
+            base, light, shade = colors[m[x, y]]
             dl = 0
             while inside(x - dl - 1, y):
                 dl += 1
@@ -143,13 +150,13 @@ def render_piece(fn, pal):
                 dr += 1
             run = dl + dr + 1
             if run >= 5 and dr <= max(1, run // 4):
-                col = c[3]
+                col = shade
             elif dl <= max(0, run // 6) or (not inside(x, y - 1) and dl < run // 2):
-                col = c[2]
+                col = light
             else:
-                col = c[1]
+                col = base
             if not inside(x, y + 1):
-                col = c[3]
+                col = shade
             o[x, y] = col
     return out
 

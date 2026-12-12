@@ -119,6 +119,10 @@ func save() -> void:
 
 func clear() -> void:
 	data = {}
+	_remove_save()
+
+
+func _remove_save() -> void:
 	if has_save():
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 
@@ -425,8 +429,9 @@ func end_battle(outcome: String, survivors: Array) -> void:
 	data.last_report = {"outcome": outcome, "fallen": fallen, "gold": 0}
 	var node := battle_node()
 	if outcome == "loss":
+		# O resumo ainda precisa do exército e da etapa, mas a derrota já é definitiva.
 		data.outcome = "loss"
-		save()
+		_remove_save()
 		return
 	if outcome != "win":
 		# retirada ou empate: ninguém avança e o inimigo continua no caminho

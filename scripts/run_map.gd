@@ -1,8 +1,8 @@
 extends Control
 ## Mapa da campanha (vertical): começa no acampamento, embaixo, e sobe até a fortaleza
 ## do chefe. Role com a roda do mouse, arrastando ou com ↑/↓. À esquerda o exército;
-## em cima o ouro e as relíquias. Cada ponto do mapa é uma construção (tenda, torre,
-## capela, mercado, cemitério, taverna) e as paradas abrem uma cena ilustrada.
+## em cima o ouro e as relíquias. O mapa mostra as tropas e as construções.
+## As paradas abrem uma cena ilustrada.
 
 const GAME_SCENE := "res://scenes/game.tscn"
 const MENU_SCENE := "res://scenes/menu.tscn"
@@ -98,9 +98,7 @@ func _check_overlays() -> void:
 	if layer_overlay != null:
 		return
 	var d: Dictionary = Run.data
-	if d.outcome == "loss":
-		_talk(Lore.GAME_OVER, _game_over)
-	elif d.outcome == "act_won":
+	if d.outcome == "act_won":
 		_act_won()
 	elif Run.reward_pending():
 		_reward()
@@ -130,16 +128,9 @@ func _aftermath() -> void:
 	var lines: Array = Lore.FIRST_FALLEN if names.has("fallen") else Lore.FIRST_GUILT
 	if names.size() == 2:
 		lines = Lore.FIRST_FALLEN_AND_GUILT
-	_talk(lines.map(func(line): return [line[0], line[1].format(names)]))
-
-
-## Caixa de fala com retrato por cima do mapa.
-func _talk(lines: Array, then := Callable()) -> void:
 	hovered = []
-	layer_overlay = Dialogue.open(self, lines, func():
-		layer_overlay = null
-		if then.is_valid():
-			then.call())
+	var dialogue := lines.map(func(line): return [line[0], line[1].format(names)])
+	layer_overlay = Dialogue.open(self, dialogue, func(): layer_overlay = null)
 
 
 func _close_overlay() -> void:
@@ -148,7 +139,7 @@ func _close_overlay() -> void:
 		layer_overlay = null
 
 
-func _story(title: String, text: String, button: String, on_close := Callable()) -> void:
+func _relic_details(title: String, text: String) -> void:
 	var vb := UI.overlay(self, title, 360)
 	layer_overlay = vb.get_meta("overlay")
 	var rt := RichTextLabel.new()
@@ -158,11 +149,7 @@ func _story(title: String, text: String, button: String, on_close := Callable())
 	rt.custom_minimum_size = Vector2(340, 0)
 	rt.text = text
 	vb.add_child(rt)
-	vb.add_child(UI.button(button, func():
-		_close_overlay()
-		if on_close.is_valid():
-			on_close.call()
-		_check_overlays()))
+	vb.add_child(UI.button("Voltar", _close_overlay))
 
 
 # ---------------------------------------------------------------- peças de interface
@@ -553,13 +540,6 @@ func _unit_strip(units: Array) -> HFlowContainer:
 	return fl
 
 
-func _game_over() -> void:
-	var d: Dictionary = Run.data
-	var text := "%s caiu, e Alvor continua amaldiçoado.\n\n%d vitórias. %d soldados não voltaram para casa." \
-		% [Lore.KING, d.wins, d.fallen.size()]
-	_story("Fim da campanha", text, "Voltar ao menu", func(): Run.clear(); Fx.change_scene(MENU_SCENE))
-
-
 ## Venceu o chefe: epílogo do Ato I (cena de história) e a campanha termina.
 func _act_won() -> void:
 	var d: Dictionary = Run.data
@@ -811,7 +791,7 @@ func _gui_input(event: InputEvent) -> void:
 				if _relic_rect(i).has_point(event.position):
 					var relic: Array = Run.RELICS[Run.data.relics[i]]
 					hovered_relic = -1
-					_story(relic[0], relic[1], "Voltar")
+					_relic_details(relic[0], relic[1])
 					return
 			dragging = VIEW.has_point(event.position)
 			drag_moved = 0.0
@@ -871,14 +851,6 @@ static func _ring(ci: CanvasItem, c: Vector2, w: float, col: Color) -> void:
 	ci.draw_set_transform(c, 0.0, Vector2(1.0, 0.32))
 	ci.draw_arc(Vector2.ZERO, w / 2.0, 0, TAU, 28, col, 5.0)
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
-
-
-## Fumaça da chaminé / brasas: bolinhas que sobem e somem.
-static func _puffs(ci: CanvasItem, at: Vector2, t: float, col: Color, rise := 14.0, n := 3) -> void:
-	for k in n:
-		var f := fmod(t * 0.5 + float(k) / n, 1.0)
-		var p := at + Vector2(sin(f * 6.0 + k) * 2.0, -f * rise)
-		ci.draw_circle(p.round(), 1.5 + f * 2.0, Color(col, (1.0 - f) * 0.7))
 
 
 ## Desenho da trilha, dentro da janela recortada (_view).
@@ -1020,7 +992,6 @@ func _draw_caption(v: Control, layer: int, i: int) -> void:
 func _draw_camp(v: Control, c: Vector2) -> void:
 	_shadow(v, c, 34)
 	v.draw_texture_rect_region(MapArt.TEX, Rect2(c - Vector2(18, 32), MapArt.R_CAMP.size), MapArt.R_CAMP)
-	_puffs(v, c + Vector2(0, -24), anim_t * 1.6, UI.GOLD, 12, 4)
 
 
 func _draw_node(v: Control, layer: int, i: int, pulse: float) -> void:
@@ -1051,11 +1022,12 @@ func _draw_node(v: Control, layer: int, i: int, pulse: float) -> void:
 		_draw_squad(v, node, c, r.position.y - _node_rect(layer, i).position.y, shade)
 	else:
 		v.draw_texture_rect_region(MapArt.TEX, r, MapArt.building(kind), shade)
-	if kind == "tavern" and not node.done:
-		_puffs(v, r.position + Vector2(35, 8), anim_t + i, UI.CREAM_D, 16)
+		if kind == "tavern" and not node.done:
+			MapArt.draw_smoke(v, r.position, anim_t + i)
 	if can:
 		# setinha dourada pulando em cima
-		var top := Vector2(r.get_center().x, r.position.y - 4 - roundf(absf(sin(anim_t * 4.0)) * 3.0)).round()
+		var gap := 7 if kind in ["chapel", "boss"] else 4
+		var top := Vector2(r.get_center().x, r.position.y - gap - roundf(absf(sin(anim_t * 4.0)) * 3.0)).round()
 		v.draw_rect(Rect2(top + Vector2(-6, -2), Vector2(13, 2)), UI.INK)
 		for k in 5:
 			v.draw_rect(Rect2(top + Vector2(-5 + k, k), Vector2(11 - 2 * k, 1)), UI.GOLD)
@@ -1277,14 +1249,7 @@ class SceneCard extends Control:
 		var pos := (foot - Vector2(sz.x / 2.0, sz.y - 10.0)).round()
 		draw_texture_rect_region(MapArt.TEX, Rect2(pos, sz), reg)
 		if kind == "tavern":
-			for k in 3:
-				var f := fmod(t * 0.5 + k / 3.0, 1.0)
-				var pp := pos + Vector2(70, 14) + Vector2(sin(f * 6.0 + k) * 3.0, -f * 22.0)
-				draw_circle(pp.round(), 2.0 + f * 3.0, Color(UI.CREAM_D, (1.0 - f) * 0.7))
-		elif kind == "chapel":
-			draw_circle(pos + Vector2(48, 40), 9, Color(UI.GOLD, 0.12 + 0.1 * sin(t * 2.0)))
-		elif kind == "grave":
-			draw_circle(pos + Vector2(52, 78), 3, Color(UI.GOLD, 0.2 + 0.15 * sin(t * 13.0)))
+			MapArt.draw_smoke(self, pos, t, scale)
 		UI.pixel_frame(self, r, UI.WINE, 2)
 
 

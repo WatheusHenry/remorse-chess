@@ -3,7 +3,8 @@
 
 Uso: python3 tools/gen_map_art.py   (precisa de Pillow)
 
-Layout (em pixels; cada desenho ganha 2px de contorno em volta, como as peças):
+As construções coloridas usam o mesmo contorno e sombreado das peças.
+Layout em pixels:
   y 0   construções 52x52: luta, elite, capela, mercado, cemitério, taverna (x = 52*i)
   y 52  fortaleza do chefe 68x68 (x 0), acampamento 36x36 (x 68)
   y 52  ícones 16x16 a partir de x 104: ouro, caveira, espada, culpa
@@ -15,6 +16,8 @@ Layout (em pixels; cada desenho ganha 2px de contorno em volta, como as peças):
 import os
 
 from PIL import Image, ImageDraw
+
+from gen_art import PALETTES, render_sprite
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "assets", "sprites")
 
@@ -99,236 +102,128 @@ class Spr:
         return out
 
 
-# ------------------------------------------------------------------ construções 48x48
-
-def battle():
-    s = Spr(48, 48)
-    # tenda do inimigo
-    s.poly([(9, 43), (24, 13), (39, 43)], "enemy")
-    s.poly([(9, 43), (24, 13), (22, 43)], "enemy_l")
-    s.poly([(30, 43), (24, 13), (39, 43)], "enemy_d")
-    s.poly([(19, 43), (24, 29), (29, 43)], "ink")
-    s.line([(24, 29), (24, 43)], "enemy_d")
-    # mastro e bandeira
-    s.line([(24, 4), (24, 13)], "wood_d")
-    s.poly([(25, 4), (33, 6), (25, 9)], "red")
-    s.line([(25, 8), (31, 6)], "red_d")
-    # escudo encostado e lança fincada
-    s.line([(43, 22), (43, 44)], "wood_d")
-    s.poly([(42, 22), (43, 18), (44, 22)], "stone_l")
-    s.ell(34, 33, 43, 43, "red_d")
-    s.ell(34, 32, 42, 41, "red")
-    s.ell(37, 35, 39, 37, "gold")
-    # pedrinhas
-    s.rect(5, 42, 7, 43, "stone_d")
-    return s.outline()
+# Cada região usa três tons (cor, luz e sombra) e o mesmo contorno das peças.
+IVORY, WOOD, RED, GOLD, TEAL, TILE, STONE, SLATE, MOSS, FLAME, PLUM = range(1, 12)
+MATERIALS = {
+    IVORY: PALETTES["white"][1:],
+    WOOD: ("#ac6140", "#e5985d", "#713947"),
+    RED: (C["red"], "#ff8180", C["red_d"]),
+    GOLD: (C["gold"], "#fff1a0", C["gold_d"]),
+    TEAL: ("#419da9", "#82d7d4", "#305574"),
+    TILE: ("#ce573c", "#ff9961", "#8e3341"),
+    STONE: ("#b6a6c7", "#e1d4e4", "#837399"),
+    SLATE: ("#776387", "#aa93b5", "#513c63"),
+    MOSS: ("#64967b", "#a3c69a", "#3f645f"),
+    FLAME: ("#ff8535", "#ffbb50", "#db4135"),
+    PLUM: PALETTES["black"][1:],
+}
 
 
-def elite():
-    s = Spr(48, 48)
-    s.rect(14, 14, 33, 44, "stone")
-    s.rect(14, 14, 17, 44, "stone_l")
-    s.rect(30, 14, 33, 44, "stone_d")
-    for y in range(18, 44, 5):           # tijolos
-        s.line([(14, y), (33, y)], "stone_d")
-        off = 0 if (y // 5) % 2 else 3
-        for x in range(16 + off, 33, 6):
-            s.line([(x, y), (x, y + 4)], "stone_d")
-    s.rect(11, 9, 36, 14, "stone")       # ameias
-    s.rect(11, 9, 13, 14, "stone_l")
-    for x in (15, 22, 29):
-        s.d.rectangle([x, 9, x + 2, 10], fill=(0, 0, 0, 0))
-    s.rect(22, 21, 25, 28, "ink")        # seteira
-    s.rect(23, 22, 24, 23, "gold_d")
-    s.rect(20, 35, 27, 44, "wood_d")     # porta
-    s.ell(20, 32, 27, 39, "wood_d")
-    s.line([(23, 34), (23, 44)], "ink")
-    # estandarte negro pendurado
-    s.rect(30, 16, 35, 26, "enemy")
-    s.poly([(30, 26), (35, 26), (32, 29)], "enemy")
-    s.rect(32, 19, 33, 21, "red")
-    s.line([(24, 1), (24, 9)], "wood_d")
-    s.poly([(25, 1), (32, 3), (25, 6)], "red")
-    return s.outline()
+# Os desenhos de 52px terminam em y=45, sobre o anel da rota.
+def pedestal(d, color, left=7, right=44, bottom=45):
+    d.rectangle((left + 3, bottom - 6, right - 3, bottom - 4), color)
+    d.rectangle((left, bottom - 3, right, bottom), color)
 
 
-def chapel():
-    s = Spr(48, 48)
-    # nave
-    s.rect(8, 26, 39, 44, "cream")
-    s.rect(33, 26, 39, 44, "cream_d")
-    s.poly([(5, 27), (13, 18), (35, 18), (43, 27)], "wine")
-    s.poly([(5, 27), (13, 18), (20, 18), (14, 27)], "rose_d")
-    # torre
-    s.rect(18, 12, 29, 44, "cream")
-    s.rect(26, 12, 29, 44, "cream_d")
-    s.poly([(17, 13), (23, 3), (24, 3), (30, 13)], "wine")
-    s.poly([(17, 13), (23, 3), (23, 13)], "rose_d")
-    # cruz dourada
-    s.line([(23, 0), (23, 3)], "gold")
-    s.line([(21, 1), (25, 1)], "gold")
-    # rosácea
-    s.ell(20, 16, 27, 23, "blue")
-    s.ell(22, 18, 25, 21, "gold")
-    s.px(21, 17, "cream_l")
-    # porta em arco
-    s.rect(20, 35, 27, 44, "wood_d")
-    s.ell(20, 31, 27, 38, "wood_d")
-    s.line([(23, 33), (23, 44)], "wood")
-    # vitrais laterais
-    for x in (11, 34):
-        s.rect(x, 31, x + 2, 37, "blue")
-        s.px(x + 1, 30, "blue")
-        s.px(x + 1, 33, "gold")
-    return s.outline()
+def arch(det, x, y, bottom, width=8):
+    det.ellipse((x, y, x + width - 1, y + width - 1), 1)
+    det.rectangle((x, y + width // 2, x + width - 1, bottom), 1)
 
 
-def shop():
-    s = Spr(48, 48)
-    # postes
-    s.rect(8, 16, 10, 44, "wood_d")
-    s.rect(37, 16, 39, 44, "wood_d")
-    # toldo listrado com borda em ondas
-    s.poly([(4, 18), (10, 9), (37, 9), (43, 18)], "cream")
-    for i, x in enumerate(range(4, 44, 6)):
-        if i % 2 == 0:
-            s.poly([(x, 18), (x + 6, 18), (min(x + 8, 37) if x + 8 > 10 else 10, 9),
-                    (max(x + 2, 10) if x + 2 < 37 else 37, 9)], "red")
-    for x in range(4, 43, 6):
-        s.ell(x, 16, x + 6, 21, "red" if (x // 6) % 2 == 0 else "cream")
-    s.line([(10, 9), (37, 9)], "cream_l")
-    # balcão
-    s.rect(6, 31, 41, 44, "wood")
-    s.rect(6, 31, 41, 32, "wood_l")
-    for x in (14, 23, 32):
-        s.line([(x, 33), (x, 44)], "wood_d")
-    # mercadorias: moedas, pote, maçãs, peça
-    s.ell(9, 26, 18, 31, "gold_d")
-    s.ell(10, 25, 17, 29, "gold")
-    s.px(12, 26, "cream_l")
-    s.ell(20, 22, 28, 31, "cream_d")   # saco de farinha
-    s.rect(22, 21, 26, 23, "cream_d")
-    s.line([(22, 24), (26, 24)], "wood")
-    for x in (30, 34, 32):
-        y = 26 if x == 32 else 28
-        s.ell(x, y, x + 3, y + 3, "red")
-        s.px(x + 1, y, "cream_l")
-    return s.outline()
+def pennant(d, x, y, color=RED):
+    d.rectangle((x, y, x + 2, y + 12), WOOD)
+    d.polygon([(x + 3, y), (x + 14, y + 3), (x + 3, y + 6)], color)
 
 
-def grave():
-    s = Spr(48, 48)
-    s.ell(3, 37, 44, 47, "earth")
-    s.ell(8, 37, 30, 43, "earth_l")
-    # lápide grande
-    s.rect(17, 18, 30, 41, "stone")
-    s.ell(17, 13, 30, 25, "stone")
-    s.rect(17, 18, 19, 41, "stone_l")
-    s.rect(28, 18, 30, 41, "stone_d")
-    s.rect(23, 18, 24, 31, "stone_dd")
-    s.rect(20, 22, 27, 23, "stone_dd")
-    # cruz de madeira
-    s.rect(7, 22, 9, 41, "wood")
-    s.rect(4, 26, 12, 28, "wood")
-    s.line([(7, 22), (7, 41)], "wood_l")
-    # lápide pequena
-    s.rect(34, 28, 41, 42, "stone_d")
-    s.ell(34, 25, 41, 32, "stone_d")
-    s.rect(34, 28, 35, 42, "stone")
-    # vela acesa
-    s.rect(24, 40, 26, 44, "cream")
-    s.px(25, 38, "gold")
-    s.px(25, 39, "red")
-    # capim
-    for x in (13, 32, 44):
-        s.line([(x, 44), (x - 1, 41)], "rose_d")
-        s.line([(x + 1, 44), (x + 2, 41)], "rose_d")
-    return s.outline()
+def battle(d, det):
+    pennant(d, 24, 5, GOLD)
+    d.polygon([(6, 41), (23, 16), (28, 16), (45, 41)], RED)
+    det.polygon([(19, 41), (25, 26), (26, 26), (32, 41)], 1)
+    pedestal(d, WOOD, 5, 46)
 
 
-def tavern():
-    s = Spr(48, 48)
-    s.rect(7, 23, 38, 44, "cream_d")
-    s.rect(33, 23, 38, 44, "#c2a682")
-    for x in (7, 22, 38):                    # enxaimel
-        s.line([(x, 23), (x, 44)], "wood_d")
-    s.line([(7, 30), (38, 30)], "wood_d")
-    s.line([(8, 31), (21, 43)], "wood_d")
-    s.rect(31, 6, 35, 18, "stone_d")          # chaminé
-    s.rect(31, 6, 32, 18, "stone")
-    s.poly([(3, 24), (23, 9), (24, 9), (44, 24)], "rose_d")
-    s.poly([(3, 24), (23, 9), (23, 24)], "rose")
-    for y in (14, 19):                        # telhas
-        s.line([(12 if y == 19 else 18, y), (36 if y == 19 else 29, y)], "wine")
-    # janelas acesas
-    for x in (10, 28):
-        s.rect(x, 33, x + 6, 39, "gold")
-        s.rect(x, 33, x + 6, 34, "cream_l")
-        s.line([(x + 3, 33), (x + 3, 39)], "wood_d")
-        s.line([(x, 36), (x + 6, 36)], "wood_d")
-    s.rect(18, 34, 23, 44, "wood")            # porta
-    s.line([(22, 39), (22, 39)], "gold")
-    # placa com caneca
-    s.line([(38, 25), (45, 25)], "wood_d")
-    s.rect(40, 27, 46, 34, "wood_l")
-    s.rect(41, 29, 43, 32, "gold")
-    s.px(44, 30, "gold")
-    s.px(41, 28, "cream_l")
-    return s.outline()
+def elite(d, det):
+    pennant(d, 24, 3)
+    d.rectangle((12, 15, 39, 26), STONE)
+    for x in (18, 29):
+        d.rectangle((x, 15, x + 4, 19), 0)
+    d.polygon([(15, 27), (36, 27), (34, 39), (17, 39)], SLATE)
+    det.line((13, 26, 38, 26), 1)
+    d.rectangle((24, 30, 27, 35), GOLD)
+    pedestal(d, STONE, 10, 41)
 
 
-def fortress():
-    s = Spr(64, 64)
-    # muralha
-    s.rect(8, 30, 55, 60, "stone_d")
-    s.rect(8, 30, 55, 32, "stone")
-    for x in range(8, 56, 6):
-        s.rect(x, 26, x + 3, 30, "stone_d")
-    for y in range(36, 60, 6):
-        s.line([(8, y), (55, y)], "stone_dd")
-    # torre central
-    s.rect(22, 14, 41, 44, "stone")
-    s.rect(22, 14, 25, 44, "stone_l")
-    s.rect(38, 14, 41, 44, "stone_d")
-    for x in range(21, 42, 5):
-        s.rect(x, 10, x + 2, 14, "stone")
-    # torres laterais com telhado vermelho
-    for x0 in (2, 48):
-        s.rect(x0 + 2, 16, x0 + 13, 60, "stone")
-        s.rect(x0 + 2, 16, x0 + 4, 60, "stone_l")
-        s.rect(x0 + 11, 16, x0 + 13, 60, "stone_d")
-        s.poly([(x0, 17), (x0 + 7, 3), (x0 + 8, 3), (x0 + 15, 17)], "red_d")
-        s.poly([(x0, 17), (x0 + 7, 3), (x0 + 7, 17)], "red")
-        s.rect(x0 + 6, 24, x0 + 8, 29, "ink")
-        s.rect(x0 + 6, 25, x0 + 8, 26, "gold_d")
-    # portão
-    s.rect(26, 44, 37, 60, "ink")
-    s.ell(26, 39, 37, 50, "ink")
-    for x in (28, 31, 34):
-        s.line([(x, 44), (x, 60)], "stone_dd")
-    s.line([(26, 52), (37, 52)], "stone_dd")
-    # estandartes vermelhos
-    for x in (14, 44):
-        s.rect(x, 33, x + 5, 44, "red")
-        s.poly([(x, 44), (x + 5, 44), (x + 2, 47)], "red")
-        s.rect(x + 2, 36, x + 3, 39, "gold")
-    # bandeira dourada
-    s.line([(31, 0), (31, 10)], "wood_d")
-    s.poly([(32, 0), (41, 2), (32, 5)], "gold")
-    s.rect(23, 20, 26, 25, "ink")
-    s.rect(37, 20, 40, 25, "ink")
-    return s.outline()
+def chapel(d, det):
+    d.rectangle((24, 3, 27, 14), GOLD)
+    d.rectangle((20, 6, 31, 8), GOLD)
+    d.polygon([(13, 24), (24, 13), (27, 13), (38, 24)], TEAL)
+    d.rectangle((15, 24, 36, 39), IVORY)
+    d.polygon([(9, 31), (15, 26), (36, 26), (42, 31), (42, 39), (9, 39)], IVORY)
+    det.ellipse((23, 21, 28, 26), 1)
+    arch(det, 22, 30, 39)
+    pedestal(d, STONE)
 
 
-def camp():
-    s = Spr(32, 32)
-    s.ell(5, 24, 26, 30, "earth")
-    s.line([(8, 27), (23, 23)], "wood", 2)
-    s.line([(8, 23), (23, 27)], "wood_d", 2)
-    s.poly([(10, 25), (13, 14), (16, 19), (18, 10), (21, 25)], "red")
-    s.poly([(12, 25), (15, 18), (17, 21), (18, 15), (20, 25)], "gold")
-    s.poly([(14, 25), (16, 21), (18, 25)], "cream_l")
-    return s.outline()
+def shop(d, det):
+    d.rectangle((10, 22, 13, 36), WOOD)
+    d.rectangle((38, 22, 41, 36), WOOD)
+    # As listras acompanham a abertura do toldo.
+    d.polygon([(6, 19), (12, 9), (39, 9), (45, 19)], RED)
+    for x in (6, 14, 22, 30, 38):
+        d.ellipse((x, 16, x + 7, 24), RED)
+    for x, top in ((14, 18), (30, 28)):
+        d.polygon([(x, 19), (top, 9), (top + 5, 9), (x + 7, 19)], IVORY)
+        d.ellipse((x, 16, x + 7, 24), IVORY)
+    d.rectangle((8, 34, 43, 36), GOLD)
+    d.rectangle((11, 37, 40, 39), WOOD)
+    det.line((11, 36, 40, 36), 1)
+    pedestal(d, WOOD)
+
+
+def grave(d, det):
+    d.ellipse((13, 10, 38, 33), STONE)
+    d.rectangle((13, 22, 38, 39), STONE)
+    det.rectangle((24, 17, 27, 33), 1)
+    det.rectangle((19, 22, 32, 25), 1)
+    det.line((14, 39, 37, 39), 1)
+    pedestal(d, MOSS, 8, 43)
+
+
+def tavern(d, det):
+    d.rectangle((33, 9, 38, 22), SLATE)
+    d.rectangle((32, 7, 39, 10), STONE)
+    d.polygon([(5, 25), (23, 10), (26, 10), (45, 25)], TILE)
+    d.rectangle((10, 25, 40, 39), IVORY)
+    det.line((7, 25, 43, 25), 1)
+    d.rectangle((15, 29, 21, 35), PLUM)
+    d.rectangle((16, 30, 20, 34), GOLD)
+    arch(det, 28, 29, 39)
+    pedestal(d, WOOD)
+
+
+def fortress(d, det):
+    pennant(d, 32, 4)
+    d.rectangle((22, 16, 45, 55), SLATE)
+    for x in (27, 37):
+        d.rectangle((x, 16, x + 3, 20), 0)
+    det.line((23, 26, 44, 26), 1)
+    d.rectangle((32, 30, 35, 36), GOLD)
+    for x in (7, 45):
+        d.rectangle((x, 28, x + 15, 37), STONE)
+        for dx in (4, 10):
+            d.rectangle((x + dx, 28, x + dx + 1, 31), 0)
+        d.rectangle((x + 2, 38, x + 13, 55), STONE)
+        det.line((x + 1, 37, x + 14, 37), 1)
+    arch(det, 28, 42, 55, 12)
+    pedestal(d, PLUM, 6, 61, 61)
+
+
+def camp(d, det):
+    d.polygon([(17, 4), (23, 11), (24, 16), (27, 12), (29, 20), (25, 26),
+               (10, 26), (7, 20), (10, 12), (13, 16)], FLAME)
+    d.polygon([(14, 24), (17, 16), (21, 24)], GOLD)
+    d.rectangle((5, 27, 30, 30), WOOD)
+    det.line((9, 26, 26, 26), 1)
 
 
 # ------------------------------------------------------------------ ícones 12x12
@@ -622,9 +517,9 @@ def m_quit():
 def main():
     sheet = Image.new("RGBA", (312, 152), (0, 0, 0, 0))
     for i, fn in enumerate([battle, elite, chapel, shop, grave, tavern]):
-        sheet.paste(fn(), (52 * i, 0))
-    sheet.paste(fortress(), (0, 52))
-    sheet.paste(camp(), (68, 52))
+        sheet.paste(render_sprite(fn, 52, C["ink"], MATERIALS), (52 * i, 0))
+    sheet.paste(render_sprite(fortress, 68, C["ink"], MATERIALS), (0, 52))
+    sheet.paste(render_sprite(camp, 36, C["ink"], MATERIALS), (68, 52))
     for i, fn in enumerate([coin, skull, sword, guilt]):
         sheet.paste(fn(), (104 + 16 * i, 52))
     for i, fn in enumerate([tree, pine, bush, rocks, grass, flowers, dead_tree, stump]):
