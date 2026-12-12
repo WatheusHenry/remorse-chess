@@ -46,6 +46,7 @@ const TROOPS := {
 ## Força (material, sem o rei) das tropas comuns em cada camada; a elite ganha ELITE_BONUS.
 const BUDGET := [5, 6, 8, 9, 11, 12, 14, 15, 17]
 const ELITE_BONUS := 5
+const RECRUIT_CHANCE := {"battle": 50, "elite": 75}   ## porcentagem por vitória
 
 ## Paradas no caminho (nós sem batalha)
 const STOPS := ["chapel", "shop", "grave", "tavern"]
@@ -85,6 +86,9 @@ func load_save() -> bool:
 	if typeof(d) != TYPE_DICTIONARY or not d.has("army"):
 		return false
 	data = d
+	# Nas antigas ofertas de três peças, mantenha a primeira já sorteada.
+	if data.reward.size() > 1:
+		data.reward.resize(1)
 	var boss: Dictionary = data.map[-1][0]
 	if not boss.has("power"):   # save antigo, de antes dos poderes
 		boss.power = BOSS_POWERS.keys().pick_random()
@@ -443,6 +447,7 @@ func end_battle(outcome: String, survivors: Array) -> void:
 		var g := (8 if node.kind == "elite" else 4) + randi() % 3 + (2 if has_relic("moeda") else 0)
 		data.gold += g
 		data.last_report.gold = g
+		data.last_report.pending = true   # mostrar o ouro mesmo sem voluntário
 		data.reward = _roll_reward(node.kind)
 		if node.kind == "elite":
 			data.relic_offer = _unowned_relics().slice(0, 2)
@@ -565,19 +570,25 @@ func hire(k: int, sober: bool) -> String:
 
 
 func _roll_reward(kind: String) -> Array:
+	if army_full() or randi_range(1, 100) > RECRUIT_CHANCE[kind]:
+		return []
 	var pool := [P, P, P, N, N, B, B, R]
 	if kind == "elite":
 		pool = [N, B, B, R, R, Q]
-	var out: Array = []
-	for i in 3:
-		out.append(pool.pick_random())
-	return out
+	return [pool.pick_random()]
+
+
+func reward_pending() -> bool:
+	return data.last_report.get("pending", not data.reward.is_empty())
 
 
 func take_reward(type: int) -> void:
-	if type > 0 and data.army.size() - 1 < MAX_ARMY:
+	if not reward_pending() or (type != 0 and type not in data.reward):
+		return
+	if type != 0 and not army_full():
 		_add_unit(type)
 	data.reward = []
+	data.last_report.pending = false
 	save()
 
 

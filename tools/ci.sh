@@ -9,7 +9,7 @@ GODOT="${1:-${GODOT:-godot}}"
 echo "== importando"
 "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
 
-for t in rules ai run; do
+for t in rules ai run tutorial; do
 	echo "== tests/test_$t.gd"
 	log=$(mktemp)
 	timeout 900 "$GODOT" --headless --path . -s "tests/test_$t.gd" >"$log" 2>&1 || true

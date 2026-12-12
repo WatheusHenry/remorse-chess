@@ -1,7 +1,6 @@
 class_name Tutorial
 extends Control
-## Onboarding: explica o Remorse Chess em passos curtos, cada um com uma cena animada
-## num pedacinho de tabuleiro. Abre sozinho na primeira partida e em "Como jogar".
+## Guia da primeira partida e lições ilustradas para consultar em "Como jogar".
 
 const P := RemorseGame.PAWN
 const N := RemorseGame.KNIGHT
@@ -160,3 +159,122 @@ func _corners(r: Rect2, c: Color) -> void:
 	for x in [r.position.x, r.end.x - 3]:
 		for y in [r.position.y, r.end.y - 8]:
 			draw_rect(Rect2(x, y, 3, 8), c)
+
+
+## Dicas na mesa. Não pausa, não move peças e não restringe os lances legais.
+class MatchGuide extends Control:
+	signal dismissed
+
+	var target := -1
+	var _heading := ""
+	var _body := UI.label("", UI.FS_UI, UI.CREAM_L)
+	var _box := PixelBox.make(UI.PLUM, {"rim": UI.ROSE, "rim_width": 1, "shadow": 3, "corner": 4})
+	var _affected_id := -1
+
+	func _ready() -> void:
+		position = Vector2(470, 104)
+		size = Vector2(156, 108)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		_body.position = Vector2(8, 17)
+		_body.add_theme_constant_override("line_spacing", 0)
+		_body.size = Vector2(140, 54)
+		_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		add_child(_body)
+		var skip := UI.button("Sem dicas", dismissed.emit, 98)
+		skip.position = Vector2(29, 73)
+		add_child(skip)
+
+	func _draw() -> void:
+		_box.draw(get_canvas_item(), Rect2(Vector2.ZERO, size))
+		UI.draw_plaque(self, Rect2(12, -10, 132, 26), _heading, UI.FS_UI, UI.GOLD)
+
+	func _hint(heading: String, body: String, square := -1) -> void:
+		_heading = heading
+		_body.text = body
+		target = square
+		show()
+		queue_redraw()
+
+	## Guarda a explicação do lance humano enquanto a IA responde.
+	func after_move(g: RemorseGame, ai_color: int) -> void:
+		if 1 - g.turn == ai_color:
+			return
+		_affected_id = -1
+		for effect in g.effect_at:
+			var piece = g.piece_at(effect[1])
+			if piece != null and piece.color != ai_color:
+				_affected_id = piece.id
+				break
+
+	func refresh(g: RemorseGame, ai_color: int, selected: int, moves: Array, promoting: bool) -> void:
+		target = -1
+		if g.result != "":
+			hide()
+			return
+		if promoting:
+			_hint("Promoção", "Escolha uma peça para substituir seu peão.")
+			return
+		if selected >= 0:
+			_selection_hint(g, selected, moves)
+			return
+		if g.turn == ai_color and g.ply == 0:
+			_hint("Peças pretas", "Você joga de pretas. As brancas começam.")
+			return
+		if g.turn != ai_color and g.in_check(g.turn):
+			_hint("Xeque!", "Mova o rei, bloqueie o ataque ou capture o atacante.", g.find_king(g.turn))
+			return
+		# A IA pode ter capturado a peça ou o bispo durante a resposta.
+		if _affected_id >= 0:
+			var s := g.find_piece_by_id(_affected_id)
+			if s >= 0:
+				if g.piece_at(s).guilty:
+					_guilt_hint(g, s)
+				else:
+					_hint("Sem culpa", "A peça absolvida já pode capturar de novo.", s)
+				return
+		if g.ply == 0 or (ai_color == W and g.ply == 1):
+			var pawn := RemorseGame.sq(4, 1 if g.turn == W else 6)
+			var p = g.piece_at(pawn)
+			if p != null and p.color == g.turn and p.type == P and not g.legal_moves(pawn).is_empty():
+				_hint("Sua vez", "Clique no peão de %s ou escolha outra peça." % RemorseGame.sq_name(pawn), pawn)
+			else:
+				_hint("Sua vez", "Clique em uma peça sua para ver os lances.")
+			return
+		if g.ply <= 5:
+			if g.rout_wins:
+				_hint("Seu objetivo", "Dê xeque-mate ou deixe o rival só com o rei.")
+			else:
+				_hint("Seu objetivo", "Dê xeque-mate. Ataque o rei sem deixar defesa possível.")
+		else:
+			hide()
+
+	func _selection_hint(g: RemorseGame, s: int, moves: Array) -> void:
+		var p = g.piece_at(s)
+		if p.guilty:
+			_guilt_hint(g, s)
+		elif moves.is_empty():
+			_hint("Sem saída", "Essa peça não pode se mover. Escolha outra.")
+		elif moves.any(func(m): return m.capture >= 0):
+			var rule := "O rei não sente culpa." if p.type == K else "Quem captura sente culpa."
+			_hint("Captura", "Vermelho indica captura. " + rule)
+		elif p.type == P and g.ply <= 1:
+			var dest: int = moves.back().to
+			_hint("Mova o peão", "Clique num ponto. Que tal avançar até %s?" % RemorseGame.sq_name(dest), dest)
+		elif g.ply <= 5:
+			_hint("Movimento", "Clique num ponto para mover ou escolha outra peça.")
+		else:
+			hide()
+
+	func _guilt_hint(g: RemorseGame, s: int) -> void:
+		var p = g.piece_at(s)
+		if g.absolving_ids().has(p.id):
+			if p.type == B:
+				_hint("Bispo", "O bispo se absolve sozinho após mais um lance.", s)
+			else:
+				_hint("Absolvição", "Fique junto ao bispo por mais um lance.", s)
+		elif not g.has_bishop(p.color) or g.no_absolve[p.color]:
+			_hint("Culpa", "Esta peça não captura, mas ainda pode dar xeque.", s)
+		else:
+			_hint("Culpa", "Não pode capturar. Aproxime um bispo aliado.", s)

@@ -43,6 +43,7 @@ var blocked: Array = []
 var promo_pending := {}
 var flipped := false
 var anim_t := 0.0
+var guide: Tutorial.MatchGuide
 var pause_layer: Control
 var end_layer: Control
 var bg: HalftoneBg
@@ -105,10 +106,23 @@ func _ready() -> void:
 		"depth": 6, "depth_color": UI.INK})
 	_setup_match()
 	Music.play("boss" if run_mode and Run.battle_node().get("kind", "") == "boss" else "game")
-	if not run_mode and not Settings.onboarded:
-		# Na campanha o tutorial fica disponível na pausa.
+	if not Settings.onboarded:
+		guide = Tutorial.MatchGuide.new()
+		guide.dismissed.connect(_dismiss_guide)
+		add_child(guide)
+		_refresh_guide()
 		Settings.set_value("onboarded", true)
-		pause_layer = Tutorial.open(self, func(): pause_layer = null)
+
+
+func _dismiss_guide() -> void:
+	if guide != null:
+		guide.queue_free()
+		guide = null
+
+
+func _refresh_guide() -> void:
+	if guide != null and not _animating():
+		guide.refresh(game, ai_color, selected, moves, not promo_pending.is_empty())
 
 
 func _setup_match() -> void:
@@ -527,6 +541,10 @@ func _draw() -> void:
 			var c := Color(UI.GOLD, 0.45 + 0.55 * pulse)
 			UI.pixel_frame(self, Rect2(p0 + Vector2(1, 1), Vector2(SQ - 2, SQ - 2)), c)
 
+	if guide != null and guide.visible and guide.target >= 0 and not _animating() and _interactive():
+		var focus := Rect2(_sq_pos(guide.target), Vector2(SQ, SQ))
+		_corners(focus.grow(roundf(pulse)), UI.GOLD)
+
 	for m in moves:
 		if m.capture >= 0:
 			_corners(Rect2(_sq_pos(m.to), Vector2(SQ, SQ)).grow(-1 + round(pulse)), Color(UI.RED, 0.85))
@@ -728,6 +746,8 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if _animating():
 		return
+	if guide != null:
+		_refresh_guide.call_deferred()
 	var pos: Vector2 = event.position
 	if not promo_pending.is_empty():
 		var rects := _promo_rects()
@@ -828,6 +848,9 @@ func _commit(m: Dictionary, promo := RemorseGame.QUEEN) -> void:
 func _land() -> void:
 	var fx := move_fx
 	move_fx = {}
+	if guide != null:
+		guide.after_move(game, ai_color)
+		_refresh_guide()
 	var effects: Array = fx.effects
 	for id in fx.slides:
 		squash[id] = SQUASH_TIME
@@ -899,6 +922,7 @@ func _finish_fx() -> void:
 
 
 func _restart() -> void:
+	_dismiss_guide()
 	if ai != null:
 		ai.abort()
 	move_fx = {}
@@ -917,6 +941,7 @@ func _open_pause() -> void:
 	if pause_layer != null or end_layer != null or (run_mode and game.result != ""):
 		return
 	_deselect()
+	_refresh_guide()
 	var vb := UI.overlay(self, "Pausa", 230)
 	pause_layer = vb.get_meta("overlay")
 	vb.add_child(UI.button("Continuar", _close_pause))

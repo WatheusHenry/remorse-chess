@@ -71,6 +71,49 @@ func _check_routes(run) -> void:
 	check(no_chapel == 0, "qualquer rota permite visitar a capela antes do chefe")
 
 
+func _check_rewards(run) -> void:
+	run.new_run()
+	seed(42)
+	for kind in ["battle", "elite"]:
+		var offered := 0
+		var valid := true
+		var pool := [run.N, run.B, run.R, run.Q] if kind == "elite" else [run.P, run.N, run.B, run.R]
+		for i in 10000:
+			var reward: Array = run._roll_reward(kind)
+			if reward.is_empty():
+				continue
+			offered += 1
+			if reward.size() != 1 or reward[0] not in pool:
+				valid = false
+		check(valid, "%s oferece no máximo uma peça do grupo certo" % kind)
+		check(absi(offered - run.RECRUIT_CHANCE[kind] * 100) < 300,
+			"%s ofereceu um recruta em %d de 10000 sorteios" % [kind, offered])
+
+	var d: Dictionary = run.data
+	var size: int = d.army.size()
+	d.reward = [run.B, run.R, run.P]
+	run.save()
+	check(run.load_save() and run.data.reward == [run.B], "oferta antiga mantém apenas a primeira peça")
+	run.take_reward(run.R)
+	check(run.data.army.size() == size and run.reward_pending(), "não aceita peça fora da oferta")
+	run.take_reward(run.B)
+	run.take_reward(run.B)
+	check(run.data.army.size() == size + 1 and run.data.army.back().type == run.B
+		and not run.reward_pending(), "recruta a peça uma única vez")
+
+	while not run.army_full():
+		run._add_unit(run.P)
+	run.data.map[0][0].kind = "elite"
+	run.end_battle("win", run.data.army)
+	check(run.load_save() and run.data.reward.is_empty() and run.reward_pending(),
+		"exército cheio recebe o resumo da vitória sem recruta, mesmo após carregar")
+	check(run.data.last_report.gold >= 8 and not run.data.relic_offer.is_empty(),
+		"vitória sem recruta preserva ouro e relíquias da elite")
+	run.take_reward(0)
+	check(run.load_save() and not run.reward_pending() and not run.data.relic_offer.is_empty(),
+		"fechar o resumo mantém a relíquia e não repete a vitória")
+
+
 func _run() -> void:
 	var run = root.get_node("Run")
 	var saved_path: String = ProjectSettings.globalize_path(run.PATH)
@@ -95,7 +138,7 @@ func _run() -> void:
 	print("== vencer libera o caminho")
 	run.end_battle("win", survivors)
 	check(not run.in_opening() and d.battle.is_empty(), "a vitória encerra a abertura")
-	check(d.wins == 1 and d.reward.size() == 3 and d.gold > run.START_GOLD, "primeira vitória já dá ouro e recrutamento")
+	check(d.wins == 1 and run.reward_pending() and d.gold > run.START_GOLD, "primeira vitória dá ouro e mostra o resultado")
 	check(d.pos == [0, 0], "avança para a batalha vencida")
 	check(d.map[0][0].done, "batalha marcada como feita")
 	check(d.blocked.is_empty(), "caminho liberado")
@@ -136,6 +179,9 @@ func _run() -> void:
 	run.start_battle(last, 0)
 	run.end_battle("draw", survivors)
 	check(d.outcome == "" and d.pos == [last - 1, 0], "chefe continua esperando")
+
+	print("== recrutamento após vitória")
+	_check_rewards(run)
 
 	print("== rotas em 1000 sementes")
 	_check_routes(run)

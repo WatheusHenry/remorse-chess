@@ -18,11 +18,11 @@ const TITLE_Y := 4.0
 const RELIC_SLOT := 24.0
 const GROUND := Color("#4d2b3c")        ## chão do mapa (terra rosada, como a mesa)
 const GROUND_BAND := Color("#56303f")
-const TIP := {
-	"chapel": "Capela  -  absolve todo o exército",
-	"shop": "Mercado  -  gaste seu ouro",
-	"grave": "Cemitério  -  traga um caído de volta",
-	"tavern": "Taverna  -  recrute alguém (de graça, chega bêbado)",
+const STOP_ACTION := {
+	"chapel": "Absolver o exército",
+	"shop": "Comprar",
+	"grave": "Reviver uma peça",
+	"tavern": "Recrutar",
 }
 
 var anim_t := 0.0
@@ -102,7 +102,7 @@ func _check_overlays() -> void:
 		_talk(Lore.GAME_OVER, _game_over)
 	elif d.outcome == "act_won":
 		_act_won()
-	elif not d.reward.is_empty():
+	elif Run.reward_pending():
 		_reward()
 	elif not d.get("relic_offer", []).is_empty():
 		_relic_offer()
@@ -148,7 +148,7 @@ func _close_overlay() -> void:
 		layer_overlay = null
 
 
-func _story(title: String, text: String, button: String, on_close: Callable) -> void:
+func _story(title: String, text: String, button: String, on_close := Callable()) -> void:
 	var vb := UI.overlay(self, title, 360)
 	layer_overlay = vb.get_meta("overlay")
 	var rt := RichTextLabel.new()
@@ -160,7 +160,8 @@ func _story(title: String, text: String, button: String, on_close: Callable) -> 
 	vb.add_child(rt)
 	vb.add_child(UI.button(button, func():
 		_close_overlay()
-		on_close.call()
+		if on_close.is_valid():
+			on_close.call()
 		_check_overlays()))
 
 
@@ -334,21 +335,17 @@ func _reward() -> void:
 	gr.alignment = BoxContainer.ALIGNMENT_BEGIN
 	col.add_child(gr)
 	col.add_child(_wrap_label(_fallen_text(), UI.C_DIM))
-	var full := Run.army_full()
-	col.add_child(UI.label("Exército cheio." if full else "Um voluntário quer se juntar a vocês:"))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	col.add_child(row)
 	var close := func(t: int):
 		Run.take_reward(t)
 		_close_overlay()
 		if t > 0:
 			Sfx.play("promote")
 		_check_overlays()
-	for t in Run.data.reward:
-		var c := _card(_piece_tex(t), RemorseGame.NAME_PT[t], 0, close.bind(t), full)
-		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(c)
+	if Run.data.reward.is_empty() or Run.army_full():
+		col.add_child(UI.button("Seguir viagem", close.bind(0)))
+		return
+	var recruit: int = Run.data.reward.front()
+	col.add_child(_card(_piece_tex(recruit), "Recrutar " + RemorseGame.NAME_PT[recruit], 0, close.bind(recruit)))
 	col.add_child(UI.button("Seguir sem recrutar", close.bind(0)))
 
 
@@ -372,6 +369,7 @@ func _formation(layer := -1, i := -1) -> void:
 		return
 	var vb := UI.overlay(self, "Formação", 330)
 	layer_overlay = vb.get_meta("overlay")
+	var hint := "Arraste ou clique na peça e no destino."
 	if layer >= 0:
 		var node: Dictionary = Run.data.map[layer][i]
 		var title := _battle_title(node)
@@ -388,8 +386,14 @@ func _formation(layer := -1, i := -1) -> void:
 			var desc := _wrap_label(Run.TROOPS[node.troop][1], UI.CREAM_D, 300, UI.FS_SMALL)
 			desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			vb.add_child(desc)
-	var hint := "Arraste ou clique na peça e no destino."
-	if layer < 0:
+		if node.kind in Run.RECRUIT_CHANCE:
+			var gold := (8 if node.kind == "elite" else 4) + (2 if Run.has_relic("moeda") else 0)
+			hint = "%d a %d de ouro" % [gold, gold + 2]
+			if not Run.army_full():
+				hint += "  /  Recruta %d%%" % Run.RECRUIT_CHANCE[node.kind]
+			if node.kind == "elite" and Run.data.relics.size() < Run.RELICS.size():
+				hint += "  /  Relíquia"
+	else:
 		hint += " As trocas são salvas na hora."
 	var help := _wrap_label(hint, UI.C_DIM, 300, UI.FS_UI)
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -803,6 +807,12 @@ func _gui_input(event: InputEvent) -> void:
 				hovered_unit = i
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
+			for i in Run.data.relics.size():
+				if _relic_rect(i).has_point(event.position):
+					var relic: Array = Run.RELICS[Run.data.relics[i]]
+					hovered_relic = -1
+					_story(relic[0], relic[1], "Voltar")
+					return
 			dragging = VIEW.has_point(event.position)
 			drag_moved = 0.0
 			return
@@ -1184,76 +1194,52 @@ func _draw_tips() -> void:
 	var mouse := get_local_mouse_position()
 	if not hovered.is_empty():
 		var node: Dictionary = d.map[hovered[0]][hovered[1]]
-		var title := _kind_name(node.kind)
-		var tip := "%s  -  %d peças, força %d  -  %s" % [
-			_battle_title(node), node.enemy.size() + 1, Run.material(node.enemy), Run.strength_word(node)]
-		var sub := ""
-		if Run.TROOPS.has(node.get("troop", "")):
-			sub = Run.TROOPS[node.troop][1]
-		if node.kind == "elite":
-			var bonus := 2 if Run.has_relic("moeda") else 0
-			sub = "Vitória: %d a %d de ouro e recruta de elite." % [8 + bonus, 10 + bonus]
-			if d.get("relics", []).size() < Run.RELICS.size():
-				sub += " Também oferece uma relíquia."
-		if node.kind == "boss":
-			tip = "%s  -  poder: %s" % [title, Run.boss_power()[0]]
-		elif node.kind in Run.STOPS:
-			tip = TIP[node.kind]
+		var reachable := Run.reachable(hovered[0], hovered[1])
+		var tip := _kind_name(node.kind)
+		if node.kind == "battle" and not Run.troop_name(node).is_empty():
+			tip = Run.troop_name(node)
+		elif node.kind == "elite":
+			tip = "Elite"
 		if node.done:
-			tip = (_battle_title(node) if node.kind in ["battle", "elite"] else title) \
-				+ ("  -  derrotada" if node.kind in ["battle", "elite"] else "  (já passou por aqui)")
-			sub = ""
+			tip += "  -  Visita feita" if node.kind in Run.STOPS else "  -  Vitória"
 		elif d.get("blocked", []) == hovered:
-			tip = _battle_title(node) + "  -  o inimigo barra o caminho"
-		if node.kind == "boss" or node.kind in Run.STOPS:
-			sub = ""
+			tip += "  -  Caminho bloqueado"
+		elif reachable:
+			if node.kind in Run.STOPS:
+				tip = STOP_ACTION[node.kind]
+			else:
+				tip = "Tropa " + Run.strength_word(node)
+		elif node.kind in ["battle", "elite"]:
+			tip += "  -  Força %d" % Run.material(node.enemy)
 		var r := _node_rect(hovered[0], hovered[1])
 		r.position += VIEW.position
-		var th := 26.0 if sub == "" else 40.0
-		# Deixe as saídas acima do destino à vista durante a prévia.
-		var below := r.end.y + (26 if Run.reachable(hovered[0], hovered[1]) else 6)
-		var y := below if below + th < VIEW.end.y else r.position.y - th - 6
-		_tip(tip, Vector2(r.get_center().x, y), Vector2.ZERO, sub)
+		var below := r.end.y + (26 if reachable else 6)
+		var y := below if below + 26 < VIEW.end.y else r.position.y - 32
+		_tip(tip, Vector2(r.get_center().x, y))
 	var relics: Array = d.get("relics", [])
 	if hovered_relic >= 0 and hovered_relic < relics.size():
 		var rel: Array = Run.RELICS[relics[hovered_relic]]
 		var rr := _relic_rect(hovered_relic)
-		_tip("%s: %s" % [rel[0], rel[1]], Vector2(rr.get_center().x, rr.end.y + 6), Vector2.ZERO)
+		_tip(rel[0], Vector2(rr.get_center().x, rr.end.y + 6))
 	if hovered_unit >= 0 and hovered_unit < d.army.size():
 		var u: Dictionary = d.army[hovered_unit]
-		var label := "%s, %s%s" % [u.name, RemorseGame.NAME_PT[u.type], " (culpado)" if u.guilty else ""]
-		if u.type == RemorseGame.KING:
-			label = "%s, o Invicto. Não sente culpa: o povo sente por ele." % u.name
+		var label := "%s  -  %s" % [u.name, RemorseGame.NAME_PT[u.type]]
 		var p := _unit_pos(hovered_unit)
-		_tip(label, Vector2(p.x + 16, p.y - 30), Vector2.ZERO)
+		_tip(label, Vector2(p.x + 16, p.y - 30))
 	for k in 3:
 		var sr := _stat_rect(k)
 		if sr.has_point(mouse):
-			_tip(["vitórias", "caídos em batalha", "peças culpadas"][k], Vector2(sr.get_center().x, sr.position.y - 32), Vector2.ZERO)
+			_tip(["vitórias", "caídos em batalha", "peças culpadas"][k], Vector2(sr.get_center().x, sr.position.y - 32))
 	if Rect2(14, 71, 124, 25).has_point(mouse):
-		_tip("Força das peças sem o rei. Compare com o número sob a tropa.", Vector2(180, 96), Vector2.ZERO)
+		_tip("Força sem o rei", Vector2(76, 96))
 	if GOLD_BOX.has_point(mouse):
-		_tip("Ouro: ganho nas vitórias, gasto no mercado e na taverna", Vector2(GOLD_BOX.get_center().x + 80, GOLD_BOX.end.y + 6), Vector2.ZERO)
+		_tip("Ouro", Vector2(GOLD_BOX.get_center().x, GOLD_BOX.end.y + 6))
 
 
-## Plaquinha de dica centrada em x; usa `alt` se não couber em cima. `sub` é uma segunda
-## linha menor (a descrição da tropa).
-func _tip(text: String, at: Vector2, alt: Vector2, sub := "") -> void:
-	var c := _tips
-	var f := UI.font()
+func _tip(text: String, at: Vector2) -> void:
 	var w := UI.plaque_width(text, UI.FS_UI, 24)
-	if sub != "":
-		w = maxf(w, UI.plaque_width(sub, UI.FS_SMALL, 24))
 	var tp := Vector2(clampf(at.x - w / 2, 8, 632 - w), at.y)
-	if tp.y < 40 and alt != Vector2.ZERO:
-		tp.y = alt.y
-	if sub == "":
-		UI.draw_plaque(c, Rect2(tp.round(), Vector2(w, 26)), text)
-		return
-	var r := Rect2(tp.round(), Vector2(w, 40))
-	UI.plaque_box().draw(c.get_canvas_item(), r)
-	c.draw_string(f, r.position + Vector2(0, 15), text, HORIZONTAL_ALIGNMENT_CENTER, w, UI.FS_UI, UI.INK)
-	c.draw_string(f, r.position + Vector2(0, 29), sub, HORIZONTAL_ALIGNMENT_CENTER, w, UI.FS_SMALL, UI.WINE)
+	UI.draw_plaque(_tips, Rect2(tp.round(), Vector2(w, 26)), text)
 
 
 ## Cena ilustrada das paradas: a construção em 2x num cantinho com árvores e chão.
