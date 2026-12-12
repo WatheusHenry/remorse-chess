@@ -5,6 +5,13 @@ extends PanelContainer
 const WIDTH := 480
 # Fundo, acabamento e detalhe claro.
 const COLORS := {
+	"forge": [Color("#392130"), Color("#ae5033"), Color("#ffb35a")],
+	"camp": [Color("#183338"), Color("#357467"), Color("#e6cf81")],
+	"oracle": [Color("#31204c"), Color("#724f9b"), Color("#c8b4ff")],
+	"dice": [Color("#372130"), Color("#b16c38"), Color("#ffda70")],
+	"altar": [Color("#34162c"), Color("#95364e"), Color("#ff7b79")],
+	"library": [Color("#172f39"), Color("#3b827e"), Color("#ffd481")],
+	"event": [Color("#332139"), Color("#86547a"), Color("#ffd58d")],
 	"shop": [Color("#462132"), Color("#ac5838"), Color("#ffbc68")],
 	"tavern": [Color("#391d21"), Color("#914331"), Color("#ffbd68")],
 	"chapel": [Color("#1e3043"), Color("#397985"), Color("#90e4da")],
@@ -47,7 +54,8 @@ func _draw() -> void:
 		if right:
 			draw_set_transform(Vector2(size.x, 0), 0, Vector2(-1, 1))
 		match kind:
-			"shop", "tavern": _wood(kind == "tavern")
+			"shop", "tavern", "camp", "forge", "dice": _wood(kind != "shop")
+			"oracle", "altar", "library", "event": _arch(accent)
 			"chapel": _chapel()
 			"grave": _grave()
 		draw_set_transform_matrix(Transform2D.IDENTITY)
@@ -60,10 +68,10 @@ func _draw() -> void:
 	draw_string(UI.font(), Vector2(0, 59), Lore.STOP_TEXT[kind], HORIZONTAL_ALIGNMENT_CENTER, size.x, UI.FS_UI, UI.CREAM_D)
 	draw_rect(Rect2(40, 67, size.x - 80, 1), Color(accent, 0.35))
 	if gold >= 0:
-		var purse := Rect2(size.x - 115, 23, 68, 24)
+		var purse := Rect2(size.x - 125, 23, 60, 24)
 		PixelBox._round(get_canvas_item(), purse, UI.INK, 4)
 		MapArt.draw_icon(self, "gold", purse.position + Vector2(6, 4))
-		draw_string(UI.font(), purse.position + Vector2(23, 17), str(gold), HORIZONTAL_ALIGNMENT_CENTER, 38, UI.FS_UI, UI.GOLD)
+		draw_string(UI.font(), purse.position + Vector2(23, 17), str(gold), HORIZONTAL_ALIGNMENT_CENTER, 32, UI.FS_UI, UI.GOLD)
 
 
 func _diamond(p: Vector2, radius: int, color: Color) -> void:
@@ -153,3 +161,20 @@ func _grave() -> void:
 	draw_rect(Rect2(26, base - 18, 8, 17), UI.CREAM_D)
 	draw_circle(Vector2(30, base - 23), 11, Color(UI.GOLD, 0.1))
 	_diamond(Vector2(30, base - 23 + roundf(sin(_time * 6))), 3, UI.GOLD)
+
+
+func _arch(accent: Color) -> void:
+	for i in 2:
+		draw_rect(Rect2(7 + i * 9, 10, 2, size.y - 26), accent.darkened(0.42))
+		draw_rect(Rect2(10, 11 + i * 5, 65 - i * 9, 2), accent.darkened(0.42))
+	for y in range(26, int(size.y) - 16, 32):
+		_diamond(Vector2(12, y), 5, UI.INK)
+		_diamond(Vector2(12, y), 3, accent)
+	var pulse := 0.15 + 0.07 * sin(_time * 3)
+	draw_circle(Vector2(46, 40), 20, Color(accent, pulse))
+	if kind == "event":
+		_diamond(Vector2(46, 39), 12, UI.INK)
+		_diamond(Vector2(46, 39), 9, accent)
+		_diamond(Vector2(46, 39), 5, UI.WINE)
+	else:
+		draw_texture_rect(RoadArt.texture(kind), Rect2(29, 23, 34, 34), false)

@@ -73,6 +73,11 @@ var boss_power := ""              ## poder do chefe nesta batalha (campanha)
 var rosary_uid := -1   ## relíquia Rosário: quem foi salvo nesta batalha
 var _clouds: Array = []   ## nuvens de culpa a desenhar por cima das peças: [canto, fase]
 var boss_moves := 0
+var power_button: Button
+var power_used := false
+var aiming := false
+var targets: Array = []
+var turn_backup := {}
 var portrait := [RemorseGame.KING, RemorseGame.KING]   ## peça grande de cada lado da mesa
 var unit_of := {}                 ## id da peça no tabuleiro -> soldado do exército (campanha)
 var ai_level := 1
@@ -105,6 +110,8 @@ func _ready() -> void:
 	_mat_box = PixelBox.make(UI.PLUM, {"rim": UI.WINE, "rim_width": 2, "shadow": 6, "corner": 6,
 		"depth": 6, "depth_color": UI.INK})
 	_setup_match()
+	if run_mode:
+		_add_power_button()
 	Music.play("boss" if run_mode and Run.battle_node().get("kind", "") == "boss" else "game")
 	if not Settings.onboarded:
 		guide = Tutorial.MatchGuide.new()
@@ -161,6 +168,7 @@ func _setup_run_battle() -> void:
 	for u in army:
 		var p := game._spawn(place[u.uid], u.type, RemorseGame.WHITE, u.guilty and u.type != RemorseGame.KING)
 		unit_of[p.id] = u
+		p.tempered = u.get("tempered", false)
 	var enemy: Array = [RemorseGame.KING]
 	enemy.append_array(node.enemy)
 	# o rei inimigo só aparece no retrato contra o chefe; nas outras, quem vem na frente é
@@ -208,12 +216,21 @@ func _boss_intro() -> void:
 func _apply_relics() -> void:
 	rosary_uid = -1
 	var W := RemorseGame.WHITE
+	for key in ["bandeira", "coroa", "sino", "esperanca"]:
+		if Run.has_relic(key):
+			game.boons[key] = true
 	if Run.has_relic("ferradura"):
 		game.immune_types[W] = [RemorseGame.KNIGHT]
 		for s in 64:
 			var p = game.piece_at(s)
 			if p != null and p.color == W and p.type == RemorseGame.KNIGHT:
 				p.guilty = false
+	var forgiven := false
+	if Run.has_relic("contrato"):
+		var candidates := game.board.filter(func(p): return p != null and p.color == W and not p.guilty and not game.protected_piece(p))
+		candidates.sort_custom(func(a, b): return Run.VALUE[a.type] > Run.VALUE[b.type])
+		if not candidates.is_empty():
+			candidates.front().guilty = true
 	if Run.has_relic("agua_benta"):
 		var best = null
 		for s in 64:
@@ -222,6 +239,7 @@ func _apply_relics() -> void:
 				best = [p, s]
 		if best != null:
 			best[0].guilty = false
+			forgiven = true
 			get_tree().create_timer(0.6).timeout.connect(
 				_popup.bind("Água Benta!", _sq_pos(best[1]) + Vector2(16, 0), UI.GOLD))
 	if Run.has_relic("estandarte"):
@@ -235,6 +253,8 @@ func _apply_relics() -> void:
 					break
 			if placed:
 				break
+
+	game.refresh_boons(forgiven)
 
 
 func _announce_boss() -> void:
@@ -350,6 +370,8 @@ func _animating() -> bool:
 
 
 func _process(delta: float) -> void:
+	if power_button != null:
+		_update_power()
 	anim_t += delta
 	if pause_layer == null:
 		_poll_ai()
@@ -469,7 +491,9 @@ func _draw() -> void:
 	var bottom := RemorseGame.BLACK if flipped else RemorseGame.WHITE
 	_draw_side(bottom, Vector2(102, 266), Vector2(470, 300), 1)
 	_draw_side(1 - bottom, Vector2(474, 20), Vector2(100, 20), -1)
-	if boss_power != "":
+	if aiming:
+		UI.draw_plaque(self, Rect2(141, 1, 358, 27), "Escolha um alvo dourado   /   Esc para cancelar")
+	elif boss_power != "":
 		var pw: String = "Poder: " + Run.BOSS_POWERS[boss_power][0]
 		var w := UI.plaque_width(pw, UI.FS_TEXT, 32)
 		UI.draw_plaque(self, Rect2(roundf(320 - w / 2), 1, w, 28), pw, UI.FS_TEXT, UI.GOLD)
@@ -491,6 +515,9 @@ func _draw() -> void:
 			draw_rect(rect, Color(1.0, 0.15, 0.25, 0.35 + 0.3 * pulse))
 		if s == hovered and s != selected and _interactive() and not _ai_turn() and promo_pending.is_empty():
 			UI.pixel_frame(self, rect, Color(1, 1, 1, 0.5))
+		if aiming and s in targets:
+			draw_rect(rect, Color(UI.GOLD, 0.32))
+			UI.pixel_frame(self, rect, UI.GOLD, 2)
 		if s == selected:
 			draw_rect(rect, Color(UI.GOLD, 0.25))
 			UI.pixel_frame(self, rect, UI.GOLD, 2)
@@ -594,6 +621,10 @@ func _draw() -> void:
 		if hp != null and unit_of.has(hp.id):
 			var u: Dictionary = unit_of[hp.id]
 			var label: String = u.name
+			if hp.get("tempered", false):
+				label += "  ·  Têmpera"
+			if hp.get("decree_until", -1) >= game.ply:
+				label += "  ·  Decreto"
 			var w := UI.plaque_width(label, UI.FS_UI, 24)
 			var tp := _sq_pos(hovered) + Vector2(16 - w / 2, -26)
 			tp.x = clampf(tp.x, 8, 632 - w)
@@ -612,7 +643,10 @@ func _draw_piece_at(type: int, color: int, p0: Vector2, guilty: bool, lift := 0.
 		UI.draw_guilt_token(self, p0)
 	var base := p0 + Vector2(16, 32 + lift)
 	draw_set_transform(base, 0.0, Vector2(sx, sy))
-	UI.draw_piece(self, type, color, Vector2(-16, -32), false, UI.GUILT_TINT if guilty else Color.WHITE)
+	var tint := UI.GUILT_TINT if guilty else Color.WHITE
+	if run_mode and color == RemorseGame.WHITE and not guilty:
+		tint = Run.army_tint()
+	UI.draw_piece(self, type, color, Vector2(-16, -32), false, tint)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	if guilty:
 		# a nuvem vai por cima de tudo (desenhada depois das outras peças)
@@ -651,6 +685,8 @@ func _draw_side(color: int, king_pos: Vector2, tray: Vector2, dir: int) -> void:
 	draw_texture_rect_region(TEX_ICONS, Rect2(king_pos + Vector2(8, 50), Vector2(48, 14)), R_SHADOW)
 	draw_set_transform(kp, 0.0, Vector2(2, 2))
 	var shade := Color.WHITE if my_turn else Color(0.8, 0.72, 0.76)
+	if run_mode and color == RemorseGame.WHITE:
+		shade *= Run.army_tint()
 	draw_texture_rect_region(PIECES_TEX, Rect2(0, 0, 32, 32), Rect2((portrait[color] - 1) * 32, color * 32, 32, 32), shade)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	if my_turn and color == ai_color:
@@ -727,6 +763,154 @@ func _draw_promo_picker() -> void:
 
 # ---------------------------------------------------------------- input
 
+
+# ---------------------------------------------------------------- poderes de Aurélio
+
+func _add_power_button() -> void:
+	power_button = UI.button("", _power_pressed, 144)
+	power_button.position = Vector2(20, 180)
+	add_child(power_button)
+	_update_power()
+
+
+func _can_cast() -> bool:
+	return run_mode and not power_used and _interactive() and not _animating() and not _thinking() \
+		and game.result == "" and game.turn == RemorseGame.WHITE and promo_pending.is_empty()
+
+
+func _update_power() -> void:
+	if guide != null:
+		guide.visible = not aiming
+	var key: String = Run.data.get("power", "")
+	power_button.disabled = not _can_cast()
+	power_button.text = "Poder usado" if power_used else ("Escolher poder" if key == "" else MemoryBook.POWERS[key][0])
+	if aiming:
+		power_button.text = "Cancelar"
+	power_button.tooltip_text = "Uma vez por batalha" if key == "" else MemoryBook.POWERS[key][1]
+
+
+func _power_pressed() -> void:
+	if not _can_cast():
+		return
+	_deselect()
+	if aiming:
+		aiming = false
+		return
+	var key: String = Run.data.get("power", "")
+	if key == "":
+		var col := UI.overlay(self, "Poder de Aurélio", 418)
+		pause_layer = col.get_meta("overlay")
+		MemoryPanel.picker(col, Run.power_choices().slice(0, 3), func(k):
+			Run.choose_power(k)
+			_close_pause()
+			_update_power())
+		col.add_child(UI.button("Escolher depois", _close_pause))
+		return
+	if key == "undo":
+		if not _cast(-1):
+			_popup("Falta um turno", Vector2(110, 170), UI.GOLD)
+		return
+	targets.clear()
+	for s in 64:
+		if _valid_target(key, s):
+			targets.append(s)
+	aiming = not targets.is_empty()
+	if not aiming:
+		_popup("Sem alvo", Vector2(100, 170), UI.GOLD)
+
+
+func _valid_target(key: String, s: int) -> bool:
+	if s < 0 or s >= 64:
+		return false
+	var p = game.board[s]
+	if key == "summon":
+		if s >= 16 or p != null:
+			return false
+		# A invocação é gratuita. Não pode dar xeque antes do lance.
+		var enemy := game.find_king(RemorseGame.BLACK)
+		return RemorseGame.rank_of(enemy) != RemorseGame.rank_of(s) + 1 or absi(enemy % 8 - s % 8) != 1
+	if p == null or p.color != RemorseGame.WHITE or p.type == RemorseGame.KING:
+		return false
+	match key:
+		"pardon": return p.guilty
+		"decree": return not p.guilty and not game.protected_piece(p)
+		"sacrifice":
+			if not unit_of.has(p.id):
+				return false
+			game.board[s] = null
+			var safe := not game.in_check(RemorseGame.WHITE) and not game.in_check(RemorseGame.BLACK)
+			var others := game.board.any(func(q): return q != null and q.color == RemorseGame.WHITE and q.guilty and unit_of.has(q.id))
+			game.board[s] = p
+			return safe and others
+	return false
+
+
+func _target_power(s: int) -> void:
+	if not s in targets:
+		aiming = false
+		return
+	if Run.data.power == "sacrifice":
+		aiming = false
+		var name_to_lose: String = unit_of[game.board[s].id].name
+		var col := UI.overlay(self, "Sacrificar %s?" % name_to_lose, 310)
+		pause_layer = col.get_meta("overlay")
+		col.add_child(UI.label("O soldado vai para o cemitério."))
+		col.add_child(UI.button("Sacrificar e absolver", func():
+			_close_pause()
+			_cast(s)))
+		col.add_child(UI.button("Cancelar", _close_pause))
+	else:
+		_cast(s)
+
+
+func _cast(s: int) -> bool:
+	if not _can_cast():
+		return false
+	var key: String = Run.data.get("power", "")
+	if key == "undo":
+		if turn_backup.is_empty() or game.ply < 2:
+			return false
+		game.undo()
+		game.undo()
+		rosary_uid = turn_backup.rosary
+		boss_moves = turn_backup.moves
+		start_counts = turn_backup.counts
+		flying.clear()
+		squash.clear()
+		popups.clear()
+	elif not _valid_target(key, s):
+		return false
+	else:
+		var p = game.board[s]
+		match key:
+			"pardon":
+				game.absolve(p)
+				game.refresh_boons(true)
+			"decree":
+				p.decree_until = game.ply + 1
+			"summon":
+				game._spawn(s, Run.P, RemorseGame.WHITE)
+				start_counts[0][Run.P] = start_counts[0].get(Run.P, 0) + 1
+				game.refresh_boons()
+			"sacrifice":
+				game.board[s] = null
+				game.pending = game.pending.filter(func(a): return a.piece_id != p.id and a.bishop_id != p.id)
+				var guilty := game.board.filter(func(q): return q != null and q.color == RemorseGame.WHITE and q.guilty)
+				guilty.sort_custom(func(a, b): return Run.VALUE[a.type] > Run.VALUE[b.type])
+				for ally in guilty.slice(0, 3):
+					game.absolve(ally)
+				game.refresh_boons(true)
+		_spark(_sq_pos(s) + Vector2(16, 16), 10)
+	power_used = true
+	aiming = false
+	_deselect()
+	_refresh_guide()
+	_update_power()
+	Sfx.play("absolved")
+	_popup(MemoryBook.POWERS[key][0], Vector2(104, 170), UI.GOLD)
+	return true
+
+
 func _interactive() -> bool:
 	return pause_layer == null and end_layer == null
 
@@ -760,6 +944,9 @@ func _gui_input(event: InputEvent) -> void:
 	if game.result != "" or _ai_turn():
 		return
 	var s := _sq_from_pos(pos)
+	if aiming:
+		_target_power(s)
+		return
 	if s < 0:
 		_deselect()
 		return
@@ -791,7 +978,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	if event.keycode == KEY_ESCAPE:
-		if pause_layer != null:
+		if aiming:
+			aiming = false
+		elif pause_layer != null:
 			_close_pause()
 		elif end_layer == null:
 			_open_pause()
@@ -816,6 +1005,8 @@ func _commit(m: Dictionary, promo := RemorseGame.QUEEN) -> void:
 		if p != null:
 			before[p.id] = {"id": p.id, "sq": s, "type": p.type, "color": p.color, "guilty": p.guilty}
 	var mover = game.piece_at(m.from)
+	if run_mode and game.turn == RemorseGame.WHITE and Run.data.get("power") == "undo":
+		turn_backup = {"rosary": rosary_uid, "moves": boss_moves, "counts": start_counts.duplicate(true)}
 	game.make_move(m, promo)
 	promo_pending = {}
 	_deselect()
@@ -852,6 +1043,10 @@ func _land() -> void:
 		guide.after_move(game, ai_color)
 		_refresh_guide()
 	var effects: Array = fx.effects
+	if "blood_used" in effects:
+		_popup("Coroa +1", Vector2(100, 164), UI.GOLD)
+	if "bell_used" in effects or "hope_used" in effects:
+		_popup("Redenção!" if "bell_used" in effects else "Esperança!", Vector2(100, 134), UI.GOLD)
 	for id in fx.slides:
 		squash[id] = SQUASH_TIME
 	var to_pos := _sq_pos(fx.to) + Vector2(16, 30)
@@ -888,7 +1083,7 @@ func _land() -> void:
 		var info: Array = POPUP[e[0]]
 		var pos := _sq_pos(e[1]) + Vector2(SQ / 2, 0)
 		get_tree().create_timer(delay).timeout.connect(_effect_popup.bind(e[0], e[1], info, pos))
-		delay += 0.25
+		delay += minf(0.25, 0.8 / fx.effect_at.size())
 	if "check" in effects:
 		var k := game.find_king(game.turn)
 		get_tree().create_timer(delay + 0.1).timeout.connect(
@@ -940,6 +1135,7 @@ func _restart() -> void:
 func _open_pause() -> void:
 	if pause_layer != null or end_layer != null or (run_mode and game.result != ""):
 		return
+	aiming = false
 	_deselect()
 	_refresh_guide()
 	var vb := UI.overlay(self, "Pausa", 230)
@@ -993,7 +1189,7 @@ func _open_run_end() -> void:
 	if won:
 		outcome = "win" if game.turn == ai_color else "loss"
 	var opening := Run.in_opening()
-	Run.end_battle(outcome, _survivors())
+	Run.end_battle(outcome, _survivors(), int(game.boons.has("blood_used")))
 	if outcome == "loss":
 		Run.data.last_report.reason = "Debandada" if game.result.begins_with("Debandada") else "Xeque-mate"
 		Fx.change_scene(Defeat.SCENE)
@@ -1007,6 +1203,8 @@ func _open_run_end() -> void:
 	var vb := UI.overlay(self, title, 300)
 	end_layer = vb.get_meta("overlay")
 	var lines := game.result
+	if Run.data.outcome == "act_won":
+		lines += "\n+%d Fragmentos de Memória" % Run.data.last_report.shards
 	if outcome == "draw":
 		lines = "Ninguém venceu. Vocês recuam, mas o inimigo continua barrando o caminho."
 	var msg := UI.label(lines)

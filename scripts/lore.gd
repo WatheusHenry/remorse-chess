@@ -112,6 +112,13 @@ const GAME_OVER := [
 # ---------------------------------------------------------------- paradas do mapa
 
 const STOP_TEXT := {
+	"forge": "O ferreiro testa o aço e espera sua escolha.",
+	"camp": "A chuva parou. Alguém acendeu uma fogueira.",
+	"oracle": "Ela já sabe o que você veio perguntar.",
+	"dice": "Uma moeda no ar. A mesa inteira em silêncio.",
+	"altar": "O preço está escrito na pedra.",
+	"library": "O Abade abre o livro dos antigos reis.",
+	"event": "A tropa para por um instante.",
 	"chapel": "O Abade acende as velas. Aurélio fica de pé.",
 	"shop": "O mascate vende de tudo, até perdão.",
 	"grave": "O Abade ainda se lembra de cada nome.",

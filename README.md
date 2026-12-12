@@ -19,7 +19,7 @@ Aurélio, rei de Alvor, nunca tinha perdido uma batalha, e de tanto vencer ficou
 - **Prólogo ilustrado** (7 cenas) opcional. Depois de iniciar a campanha, acesse **Campanha → Prólogo** no menu.
 - **Diálogos:** o Abade avisa da chegada dos inimigos acima do tabuleiro. Ermo e Aurélio falam sobre a primeira culpa e a primeira baixa, citando os nomes dos soldados. Quando as duas acontecem juntas, há uma única conversa. Também há falas no encontro com o General e na derrota.
 - **Epílogo do Ato I** ao vencer o General: a revelação das Terras de Cinza e quem voltou com o rei.
-- Todos os textos ficam em `scripts/lore.gd`; as cenas são desenhadas em `scripts/story.gd` e a caixa de fala em `scripts/dialogue.gd`.
+- A história principal fica em `scripts/lore.gd`, os encontros em `scripts/roadside.gd` e a carta em `scripts/memory_book.gd`. As cenas são desenhadas em `scripts/story.gd` e a caixa de fala em `scripts/dialogue.gd`.
 
 ## Telas e controles
 - **Campanha (roguelike, etapa 1):** atravesse o mapa do *Ato I - A Fronteira* até o chefe (General Cinzento).
@@ -27,7 +27,13 @@ Aurélio, rei de Alvor, nunca tinha perdido uma batalha, e de tanto vencer ficou
   - **Morte permanente:** quem é capturado sai da campanha. **A culpa continua** de uma batalha para a outra; peão promovido continua promovido.
   - **Mapa da campanha:** suba pelas 9 etapas até o chefe usando a roda do mouse, arrastando ou com ↑/↓. Para voltar à sua posição, clique na seta no centro da borda inferior do mapa ou pressione **Home**. A lateral mostra a próxima etapa, a força do exército, as vitórias, os caídos e os culpados.
   - **Escolha da rota:** as trilhas douradas levam aos destinos disponíveis. Passe o mouse sobre um destino para ver os caminhos em creme e uma dica de uma linha. Nos destinos disponíveis, ela compara a tropa com a sua ou indica a ação da parada. O selo redondo indica a quantidade de inimigos com o rei. O número na placa é a força sem o rei, para comparar com a sua.
-  - **Novas campanhas:** você já começa no tabuleiro, com a formação padrão e um inimigo sorteado na dificuldade fácil. A primeira vitória abre o mapa com ouro e três caminhos. Há uma batalha comum como alternativa a cada elite ou parada. A cada uma ou duas lutas obrigatórias surge uma oportunidade de apoio. Mercado e taverna alternam a ordem, e a última capela pode ser alcançada de qualquer rota. Campanhas salvas mantêm o mapa original.
+  - **Primeira campanha**. Você começa direto no tabuleiro, com a formação padrão e um inimigo sorteado na dificuldade fácil. A primeira vitória abre o mapa com ouro e três caminhos. Há uma batalha comum como alternativa a cada elite ou parada. A cada uma ou duas lutas obrigatórias surge uma oportunidade de apoio. Mercado e taverna alternam a ordem, e a última capela pode ser alcançada de qualquer rota. Campanhas salvas mantêm o mapa original.
+  - **Poder de Aurélio**. Na estreia, clique em **Escolher poder** ao lado do tabuleiro. Nas próximas campanhas, escolha entre três poderes sorteados antes da batalha. No seu turno, use o botão à esquerda e clique em um alvo dourado. Esc cancela a seleção. Cada poder pode ser usado uma vez por batalha e não gasta um lance.
+    - **Perdão real** absolve uma peça. **Convocação** traz um peão temporário para uma casa livre nas duas primeiras fileiras. **Decreto real** protege uma peça da culpa até seu próximo turno.
+    - **Sacrifício** envia um soldado ao cemitério e absolve até três aliados, começando pelos mais fortes. **Última ordem** desfaz seu lance e a resposta adversária, enquanto a batalha ainda estiver em andamento.
+  - **Campanha → Memórias**. Ao terminar uma campanha, você recebe um Fragmento de Memória mais um por vitória anterior ao chefe. Vencer o General acrescenta cinco. Retiradas, empates e campanhas abandonadas não pagam fragmentos. O saldo e as compras ficam em `user://memories.cfg`, separados do save da campanha.
+    - Desbloqueie Sacrifício (3), Última ordem (6), o Pacto de sangue (4) ou a Legião (5). A Legião troca a torre inicial por cinco peões e mantém a força do exército. Os desbloqueios de campanha valem a partir da próxima aventura.
+    - A Carta de Alvor (2) traz uma lembrança e libera o encontro com a mensageira. Jade (3) permite alternar a cor das peças do seu exército entre jade e marfim.
   - Batalhas: escaramuças e tropas de elite (no mapa aparecem as peças inimigas que você vai enfrentar, com o total de peças; a elite leva um estandarte vermelho) e o chefe (fortaleza no topo, com nome e poder ao lado). Batalha vencida fica com as peças inimigas tombadas no chão.
   - Ao escolher uma batalha no mapa, confira na formação o tipo da tropa, como ela luta, a força dos dois exércitos e as possíveis recompensas.
     *Patrulha* (peões e um cavalo), *Cavalaria* (cavalos), *Clérigos* (bispos, que absolvem os culpados deles), *Muralha* (torres atrás de peões, a partir da 3ª camada), *Vanguarda* (mista, a partir da 4ª) e, nas elites, a *Guarda Cinzenta* (peças pesadas; a partir da 6ª camada sempre com dama).
@@ -44,6 +50,15 @@ Aurélio, rei de Alvor, nunca tinha perdido uma batalha, e de tanto vencer ficou
     - **Mercado:** 3 peças à venda (peão 3, cavalo 6, bispo 7, torre 9, dama 15 de ouro) e **indulgência** (3 de ouro: absolve a peça culpada mais forte).
     - **Cemitério:** traz de volta 1 peça caída, mas ela volta **culpada**.
     - **Taverna:** 2 candidatos; leve um de graça (chega bêbado, ou seja, culpado) ou pague um café (2 de ouro) para ele chegar sóbrio.
+  - **Rotas especiais**. Cada mapa novo sorteia três paradas diferentes entre as sete abaixo, além de uma arena. A escolha de uma parada especial fica salva e só pode ser feita uma vez.
+    - **Ferreiro** dá têmpera a um soldado por 4 de ouro. A primeira captura dele em cada batalha não gera culpa.
+    - **Acampamento** permite absolver o exército, treinar a peça mais forte sem têmpera ou explorar para ganhar 3 de ouro.
+    - **Oráculo** reserva uma relíquia extra para a próxima vitória.
+    - **Casa de apostas** permite arriscar 2, 5 ou 10 de ouro em cara ou coroa, com chances iguais.
+    - **Altar profano** troca um soldado por uma relíquia. O rei e o último soldado não podem ser oferecidos.
+    - **Biblioteca** permite substituir o poder real por outro disponível.
+    - **Encontro** traz uma aldeia, um peregrino ou a mensageira, com escolhas que afetam a tropa.
+    - **Arena** é uma batalha opcional com 7 pontos extras de orçamento inimigo. A vitória rende 12 a 14 de ouro e uma oferta de relíquias, sem recruta.
   - **Relíquias** dão bônus permanentes. No topo do mapa, passe o mouse sobre um ícone para ver o nome e clique para consultar o efeito. Vencer uma elite permite escolher uma entre duas relíquias. O mercado às vezes vende uma por 8 de ouro.
     - **Rosário:** a primeira peça sua capturada em cada batalha sobrevive.
     - **Água Benta:** no começo de cada batalha, sua peça culpada mais forte é absolvida.
@@ -51,6 +66,11 @@ Aurélio, rei de Alvor, nunca tinha perdido uma batalha, e de tanto vencer ficou
     - **Estandarte:** um peão mercenário extra em cada batalha.
     - **Mortalha:** quem volta do cemitério volta sem culpa.
     - **Ferradura:** seus cavalos nunca ficam culpados.
+    - **Livro dos Mortos** paga 2 de ouro por soldado perdido na vitória.
+    - **Sino da Redenção** absolve todo o exército na primeira absolvição da batalha, inclusive por Perdão real ou Água Benta.
+    - **Bandeira dos Humildes** protege os peões da culpa enquanto houver pelo menos quatro no tabuleiro.
+    - **Última Esperança** absolve os sobreviventes uma vez quando restam até dois soldados.
+    - **Pacto de sangue** libera duas relíquias. A **Coroa de Sangue** permite uma captura com uma peça culpada por batalha e paga 1 de ouro na vitória se usada. O **Contrato Sombrio** faz um aliado começar com culpa e dobra o ouro da vitória, incluindo a Moeda da Sorte. Os bônus do Livro e da Coroa são somados depois.
   - A campanha é salva automaticamente em `user://run.save`. Uma derrota por xeque-mate ou debandada encerra a campanha e remove esse save. A tela final mostra a etapa, as vitórias, os sobreviventes e os caídos. Após 15 segundos, o jogo volta ao menu principal. Para voltar antes, clique em **Voltar ao menu** ou pressione Enter, Espaço ou Esc.
   - Código: `scripts/run.gd` (estado, mapa, exércitos, formação, save), `scripts/run_map.gd` (tela do mapa e da formação), `scripts/stop_panel.gd` (molduras das paradas), modo campanha em `scripts/game.gd`.
 - **Partida livre:** a partida normal de antes.
@@ -132,4 +152,4 @@ Como culpadas dão xeque, a peça que captura (e fica culpada) ainda pode dar xe
 - `scripts/menu.gd`, `scripts/game.gd` — telas de menu e de jogo.
 - `scripts/panels.gd` — painéis de Configurações e Como jogar; `scripts/ui.gd` — tema e componentes pixel art.
 - `scripts/settings.gd`, `scripts/sfx.gd`, `scripts/music.gd`, `scripts/fx.gd` — autoloads de configurações, efeitos, música e filtro/transições.
-- `tests/test_rules.gd`, `tests/test_ai.gd`, `tests/test_tutorial.gd` (dicas da primeira partida), `tests/test_run.gd` (campanha: retirada, vitória, empate no chefe, tropas e curva de força) — testes: `godot --headless --path . -s tests/test_rules.gd`
+- `tests/test_rules.gd`, `tests/test_ai.gd`, `tests/test_tutorial.gd` (dicas da primeira partida), `tests/test_run.gd` (campanha, rotas, tropas, memórias, poderes e relíquias) — testes: `godot --headless --path . -s tests/test_rules.gd`

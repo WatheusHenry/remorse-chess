@@ -46,10 +46,11 @@ const TROOPS := {
 ## Força (material, sem o rei) das tropas comuns em cada camada; a elite ganha ELITE_BONUS.
 const BUDGET := [5, 6, 8, 9, 11, 12, 14, 15, 17]
 const ELITE_BONUS := 5
-const RECRUIT_CHANCE := {"battle": 50, "elite": 75}   ## porcentagem por vitória
+const RECRUIT_CHANCE := {"battle": 50, "elite": 75, "arena": 0}   ## porcentagem por vitória
 
 ## Paradas no caminho (nós sem batalha)
-const STOPS := ["chapel", "shop", "grave", "tavern"]
+const EXTRA_STOPS := ["forge", "camp", "oracle", "dice", "altar", "library", "event"]
+const STOPS := ["chapel", "shop", "grave", "tavern"] + EXTRA_STOPS
 const SOBER_PRICE := 2      ## taverna: pagar café para o recruta chegar sóbrio
 const RELIC_PRICE := 8
 
@@ -61,6 +62,12 @@ const RELICS := {
 	"estandarte": ["Estandarte", "Um peão mercenário luta ao seu lado em cada batalha."],
 	"mortalha": ["Mortalha", "Quem volta do cemitério volta sem culpa."],
 	"ferradura": ["Ferradura", "Seus cavalos nunca ficam culpados."],
+	"coroa": ["Coroa de Sangue", "Uma captura com culpa por batalha. Rende 1 de ouro na vitória."],
+	"livro": ["Livro dos Mortos", "Cada soldado perdido rende 2 de ouro na vitória."],
+	"sino": ["Sino da Redenção", "A primeira absolvição da batalha perdoa todo o exército."],
+	"bandeira": ["Bandeira dos Humildes", "Com quatro ou mais peões, eles ficam imunes à culpa."],
+	"esperanca": ["Última Esperança", "Ao restarem até dois soldados, absolva ambos uma vez."],
+	"contrato": ["Contrato Sombrio", "Dobra o ouro da vitória. Um aliado começa com culpa."],
 }
 const PRICE := {P: 3, N: 6, B: 7, R: 9, Q: 15}
 const INDULGENCE := 3       ## preço para absolver uma peça no mercado
@@ -68,6 +75,27 @@ const START_GOLD := 4
 
 ## Estado (Dictionary para salvar fácil com store_var)
 var data := {}
+var memory := MemoryBook.new()
+
+
+func available_relics() -> Array:
+	var pool := RELICS.keys()
+	if not "blood" in data.get("unlocks", []):
+		pool.erase("coroa")
+		pool.erase("contrato")
+	return pool
+
+
+func power_choices() -> Array:
+	return data.get("powers", ["pardon", "summon", "decree"])
+
+
+func choose_power(key: String) -> bool:
+	if data.get("power", "") != "" or not key in power_choices():
+		return false
+	data.power = key
+	save()
+	return true
 
 
 func active() -> bool:
@@ -129,7 +157,7 @@ func _remove_save() -> void:
 
 # ---------------------------------------------------------------- nova campanha
 
-func new_run() -> void:
+func new_run(power := "", legion := false) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	data = {"seed": rng.seed, "pos": [-1, 0], "map": [], "army": [], "next_uid": 1,
@@ -137,10 +165,16 @@ func new_run() -> void:
 		"outcome": "", "last_report": {},
 		"gold": START_GOLD, "visit": [],
 		"relics": [], "relic_offer": [], "seen": [], "placement": {}, "blocked": []}
+	data.unlocks = memory.owned.duplicate()
+	data.powers = memory.powers()
+	data.power = power if power in data.powers else ""
 	data.names.shuffle()
 	_add_unit(K, Lore.KING)
 	_add_unit(B, "Abade")
-	for t in [N, R, P, P, P]:
+	var troops := [N, R, P, P, P]
+	if legion and "legion" in data.unlocks:
+		troops = [N, P, P, P, P, P, P, P, P]
+	for t in troops:
 		_add_unit(t)
 	_gen_map(rng)
 	start_battle(0, 0)
@@ -154,8 +188,10 @@ func _add_unit(type: int, nm := "", guilty := false) -> void:
 
 
 func _gen_map(rng: RandomNumberGenerator) -> void:
-	# Quatro janelas de apoio, separadas por uma ou duas lutas.
+	# Três paradas especiais distintas e uma arena, além dos serviços fixos.
 	# Mercado e taverna se alternam entre o começo e a reta final.
+	var extras := EXTRA_STOPS.duplicate()
+	var relic_pool := available_relics()
 	var market_first := rng.randf() < 0.5
 	var rest := rng.randi_range(3, 4)
 	var first_elite := rng.randi_range(2, rest - 1)
@@ -166,7 +202,9 @@ func _gen_map(rng: RandomNumberGenerator) -> void:
 			kinds = ["battle"]   # a primeira escolha de rota vem depois da vitória
 		elif layer == 1 or layer == 6:
 			var shop := (layer == 1) == market_first
-			kinds.insert(1, "shop" if shop else "tavern")
+			kinds = [extras.pop_at(rng.randi_range(0, extras.size() - 1)), "battle", "shop" if shop else "tavern"]
+			if rng.randf() < 0.5:
+				kinds.reverse()
 		elif layer == rest:
 			kinds = ["grave", "battle", "chapel"]
 			if rng.randf() < 0.5:
@@ -178,6 +216,12 @@ func _gen_map(rng: RandomNumberGenerator) -> void:
 				kinds.append("battle")
 			kinds[rng.randi_range(0, kinds.size() - 1)] = "elite"
 
+		elif layer > 1:
+			# A arena disputa uma rota com um serviço e uma batalha comum.
+			kinds = ["arena", "battle", extras.pop_at(rng.randi_range(0, extras.size() - 1))]
+			if rng.randf() < 0.5:
+				kinds.reverse()
+
 		var nodes: Array = []
 		var troops := TROOPS.keys().filter(func(k): return TROOPS[k][4] <= layer)
 		# Nos dois primeiros orçamentos, Patrulha e Cavalaria são idênticas.
@@ -188,7 +232,7 @@ func _gen_map(rng: RandomNumberGenerator) -> void:
 			var x := (i + 0.5 + rng.randf_range(-0.15, 0.15)) / kinds.size()
 			var nd := {"kind": kind, "done": false, "links": [], "x": x,
 				"dy": rng.randf_range(-5, 5), "troop": "", "enemy": [], "ai": 0}
-			if kind in ["battle", "elite"]:
+			if kind in ["battle", "elite", "arena"]:
 				nd.troop = "guarda"
 				if kind == "battle":
 					nd.troop = troops.pop_at(rng.randi_range(0, troops.size() - 1))
@@ -197,7 +241,7 @@ func _gen_map(rng: RandomNumberGenerator) -> void:
 			nodes.append(nd)
 			if nd.kind == "shop":
 				nd.stock = _roll_stock(rng, layer)
-				nd.relic = RELICS.keys()[rng.randi() % RELICS.size()] if rng.randf() < 0.6 else ""
+				nd.relic = relic_pool[rng.randi() % relic_pool.size()] if rng.randf() < 0.6 else ""
 			if nd.kind == "tavern":
 				var pool := [P, P, P, N, B, R]
 				nd.recruits = [pool[rng.randi() % pool.size()], pool[rng.randi() % pool.size()]]
@@ -229,13 +273,16 @@ func _roll_stock(rng: RandomNumberGenerator, layer: int) -> Array:
 
 
 func _ai_for(layer: int, kind: String) -> int:
-	if kind == "elite":
+	if kind in ["elite", "arena"]:
 		return 1
 	return 0 if layer < 4 else 1
 
 
 static func budget(layer: int, kind: String) -> int:
-	return BUDGET[clampi(layer, 0, BUDGET.size() - 1)] + (ELITE_BONUS if kind == "elite" else 0)
+	var bonus := ELITE_BONUS if kind in ["elite", "arena"] else 0
+	if kind == "arena":
+		bonus += 2
+	return BUDGET[clampi(layer, 0, BUDGET.size() - 1)] + bonus
 
 
 ## Exército inimigo: dois peões, a peça-assinatura da tropa e o resto sorteado do jeito
@@ -320,11 +367,19 @@ func is_stop(layer: int, i: int) -> bool:
 	return data.map[layer][i].kind in STOPS
 
 
-## Entra numa parada (capela, mercado, cemitério). Fica em data.visit até sair.
+## Sorteios ficam no próprio nó. Reabrir a visita não muda as escolhas.
 func visit(layer: int, i: int) -> void:
 	data.map[layer][i].done = true
 	data.pos = [layer, i]
 	data.visit = [layer, i]
+	var node := visit_node()
+	if node.kind in EXTRA_STOPS and not node.has("offer"):
+		node.offer = _unowned_relics().slice(0, 2)
+		if node.kind == "event":
+			var events := ["village", "pilgrim"]
+			if "letter" in data.get("unlocks", []):
+				events.append("letter")
+			node.event = events.pick_random()
 	save()
 
 
@@ -409,7 +464,9 @@ func battle_node() -> Dictionary:
 
 
 ## Fim de batalha. outcome: "win", "draw" ou "loss". survivors: [{uid, type, guilty}].
-func end_battle(outcome: String, survivors: Array) -> void:
+func end_battle(outcome: String, survivors: Array, crown_gold := 0) -> void:
+	if data.battle.is_empty() or data.outcome != "":
+		return
 	var alive := {}
 	for s in survivors:
 		alive[s.uid] = s
@@ -431,6 +488,7 @@ func end_battle(outcome: String, survivors: Array) -> void:
 	if outcome == "loss":
 		# O resumo ainda precisa do exército e da etapa, mas a derrota já é definitiva.
 		data.outcome = "loss"
+		data.last_report.shards = memory.award(data.seed, data.wins, false)
 		_remove_save()
 		return
 	if outcome != "win":
@@ -445,16 +503,26 @@ func end_battle(outcome: String, survivors: Array) -> void:
 	node.done = true
 	data.pos = data.battle.duplicate()
 	data.battle = []
+	if data.has("promised"):
+		if not has_relic(data.promised):
+			data.relics.append(data.promised)
+			data.last_report.relic = data.promised
+		data.erase("promised")
 	if node.kind == "boss":
 		data.outcome = "act_won"
+		data.last_report.shards = memory.award(data.seed, data.wins, true)
 	else:
 		data.wins += 1
-		var g := (8 if node.kind == "elite" else 4) + randi() % 3 + (2 if has_relic("moeda") else 0)
+		var g := victory_gold(node.kind, randi_range(0, 2))
+		if has_relic("livro"):
+			g += 2 * fallen.size()
+		if has_relic("coroa"):
+			g += clampi(crown_gold, 0, 1)
 		data.gold += g
 		data.last_report.gold = g
 		data.last_report.pending = true   # mostrar o ouro mesmo sem voluntário
 		data.reward = _roll_reward(node.kind)
-		if node.kind == "elite":
+		if node.kind in ["elite", "arena"]:
 			data.relic_offer = _unowned_relics().slice(0, 2)
 	save()
 
@@ -530,12 +598,17 @@ static func _free_order(type: int) -> Array:
 
 # ---------------------------------------------------------------- relíquias
 
+func victory_gold(kind: String, roll: int) -> int:
+	var base := 12 if kind == "arena" else (8 if kind == "elite" else 4)
+	return (base + roll + (2 if has_relic("moeda") else 0)) * (2 if has_relic("contrato") else 1)
+
+
 func has_relic(key: String) -> bool:
 	return not data.is_empty() and key in data.get("relics", [])
 
 
 func _unowned_relics() -> Array:
-	var out: Array = RELICS.keys().filter(func(k): return not k in data.relics)
+	var out: Array = available_relics().filter(func(k): return not k in data.relics and k != data.get("promised", ""))
 	out.shuffle()
 	return out
 
@@ -551,7 +624,7 @@ func take_relic(key: String) -> void:
 func buy_relic() -> bool:
 	var node := visit_node()
 	var key: String = node.get("relic", "")
-	if key == "" or has_relic(key) or data.gold < RELIC_PRICE:
+	if key == "" or key == data.get("promised") or has_relic(key) or data.gold < RELIC_PRICE:
 		return false
 	data.gold -= RELIC_PRICE
 	data.relics.append(key)
@@ -652,3 +725,7 @@ static func formation(types: Array, color: int) -> Array:
 
 static func _rank_order(t: int) -> int:
 	return {K: 0, Q: 1, R: 2, B: 3, N: 4, P: 5}[t]
+
+
+func army_tint() -> Color:
+	return Color("#80efd1") if memory.jade and "jade" in memory.owned else Color.WHITE

@@ -37,6 +37,8 @@ const KING_STEPS := [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1
 const DIAG := [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
 const ORTHO := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
+## Só a campanha equipa bênçãos. Marcas de uso viajam com o tabuleiro e a IA.
+var boons := {}
 var board: Array = []
 var turn := WHITE
 var ply := 0
@@ -59,6 +61,7 @@ func _init() -> void:
 
 
 func reset() -> void:
+	boons.clear()
 	board.clear()
 	board.resize(64)
 	turn = WHITE
@@ -89,6 +92,7 @@ func _spawn(s: int, type: int, color: int, guilty := false) -> Dictionary:
 
 
 func clear_board() -> void:
+	boons.clear()
 	board.clear()
 	board.resize(64)
 	pending.clear()
@@ -213,7 +217,7 @@ func pseudo_moves(from: int, ignore_guilt := false) -> Array:
 		return out
 	var f := file_of(from)
 	var r := rank_of(from)
-	var can_capture: bool = ignore_guilt or not p.guilty
+	var can_capture: bool = ignore_guilt or not p.guilty or _blood_capture(p)
 	match p.type:
 		PAWN:
 			var dir := 1 if p.color == WHITE else -1
@@ -305,6 +309,59 @@ func _castles(from: int, out: Array) -> void:
 		out.append(_mv(from, sq(2, r), -1, {"castle": "Q"}))
 
 
+func _blood_capture(p: Dictionary) -> bool:
+	return p.color == WHITE and boons.has("coroa") and not boons.has("blood_used")
+
+
+func protected_piece(p: Dictionary) -> bool:
+	return p.type == KING or guilt_immune[p.color] or p.type in immune_types[p.color] \
+		or p.get("decree_until", -1) >= ply or (p.color == WHITE and p.type == PAWN \
+		and boons.has("bandeira") and _pawn_count() >= 4)
+
+
+func _pawn_count() -> int:
+	var count := 0
+	for p in board:
+		if p != null and p.color == WHITE and p.type == PAWN:
+			count += 1
+	return count
+
+
+func absolve(p: Dictionary) -> void:
+	p.guilty = false
+	pending = pending.filter(func(a): return a.piece_id != p.id)
+
+
+func refresh_boons(forgiven := false) -> void:
+	if boons.is_empty():
+		return
+	var soldiers := 0
+	var banner := boons.has("bandeira") and _pawn_count() >= 4
+	for p in board:
+		if p == null or p.color != WHITE or p.type == KING:
+			continue
+		soldiers += 1
+		if banner and p.type == PAWN and p.guilty:
+			absolve(p)
+	var bell := forgiven and boons.has("sino") and not boons.has("bell_used")
+	var hope := soldiers <= 2 and boons.has("esperanca") and not boons.has("hope_used")
+	if not bell and not hope:
+		return
+	if bell:
+		boons.bell_used = true
+		effects.append("bell_used")
+	if hope:
+		boons.hope_used = true
+		effects.append("hope_used")
+	for i in 64:
+		var p = board[i]
+		if p != null and p.color == WHITE and p.guilty:
+			absolve(p)
+			effect_at.append(["absolved", i])
+			if not "absolved" in effects:
+				effects.append("absolved")
+
+
 ## Lances legais (não deixam o próprio rei em xeque).
 func legal_moves(from: int) -> Array:
 	var p = board[from]
@@ -320,7 +377,7 @@ func legal_moves(from: int) -> Array:
 ## Capturas que a peça faria se não estivesse culpada (para feedback visual).
 func blocked_captures(from: int) -> Array:
 	var p = board[from]
-	if p == null or not p.guilty:
+	if p == null or not p.guilty or _blood_capture(p):
 		return []
 	var out: Array = []
 	for m in pseudo_moves(from, true):
@@ -395,7 +452,13 @@ func make_move(m: Dictionary, promo_type := QUEEN, quick := false) -> void:
 	# culpa (o rei nunca fica culpado, capture quantas peças capturar)
 	if captured != null:
 		pending = pending.filter(func(a): return a.piece_id != captured.id and a.bishop_id != captured.id)
-	if captured != null and (p.type == KING or guilt_immune[color] or p.type in immune_types[color]):
+	var tempered: bool = captured != null and p.get("tempered", false)
+	if tempered:
+		p.tempered = false
+	if captured != null and p.guilty and _blood_capture(p):
+		boons.blood_used = true
+		effects.append("blood_used")
+	if captured != null and (tempered or protected_piece(p)):
 		events.append("%s capturou %s sem sentir culpa." % [NAME_PT[p.type], NAME_PT[captured.type]])
 	elif captured != null:
 		p.guilty = true
@@ -414,7 +477,7 @@ func make_move(m: Dictionary, promo_type := QUEEN, quick := false) -> void:
 		for s in 64:
 			var q = board[s]
 			if q != null and q.color != color and q.type != KING and not q.guilty and adjacent(s, m.to) \
-					and not q.type in immune_types[q.color]:
+					and not protected_piece(q):
 				q.guilty = true
 				effect_at.append(["guilt", s])
 				if not "guilt" in effects:
@@ -422,6 +485,9 @@ func make_move(m: Dictionary, promo_type := QUEEN, quick := false) -> void:
 
 	# concluir absolvições cujo prazo é o fim deste lance
 	_resolve_pending()
+	if not boons.is_empty():
+		var forgiven := effect_at.any(func(e): return e[0] == "absolved" and board[e[1]].color == WHITE)
+		refresh_boons(forgiven)
 	# culpada ao lado de um bispo aliado (não importa quem andou) começa a ser absolvida
 	if not no_absolve[color]:
 		_start_absolutions(color)
@@ -559,6 +625,7 @@ func clone() -> RemorseGame:
 	g.ply = ply
 	g.ep_square = ep_square
 	g.next_id = next_id
+	g.boons = boons.duplicate()
 	g.pending = pending.duplicate(true)
 	g.result = result
 	g.rout_wins = rout_wins
@@ -571,7 +638,7 @@ func clone() -> RemorseGame:
 
 
 func _snapshot() -> Dictionary:
-	return {"board": board.duplicate(true), "turn": turn, "ply": ply, "ep": ep_square,
+	return {"board": board.duplicate(true), "boons": boons.duplicate(), "next_id": next_id, "turn": turn, "ply": ply, "ep": ep_square,
 		"pending": pending.duplicate(true), "result": result,
 		"log": move_log.duplicate(), "last": last_move.duplicate()}
 
@@ -585,6 +652,8 @@ func undo() -> void:
 		return
 	var s: Dictionary = _history.pop_back()
 	board = s.board
+	boons = s.boons
+	next_id = s.next_id
 	turn = s.turn
 	ply = s.ply
 	ep_square = s.ep

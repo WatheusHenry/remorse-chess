@@ -57,3 +57,7 @@ static func draw_smoke(ci: CanvasItem, pos: Vector2, t: float, zoom := 1.0) -> v
 		var f := fmod(t * 0.5 + k / 3.0, 1.0)
 		var p := pos + (CHIMNEY + Vector2(sin(f * 6.0 + k) * 2.0, -f * 12.0)) * zoom
 		ci.draw_circle(p.round(), (1.0 + f * 1.5) * zoom, Color(UI.CREAM_D, (1.0 - f) * 0.6))
+
+
+static func relic_texture(key: String) -> Texture2D:
+	return tex(relic(key)) if RELIC.has(key) else RoadArt.texture(key)

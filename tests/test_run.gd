@@ -116,7 +116,7 @@ func _check_rewards(run) -> void:
 
 ## Abre a visita pelo save, executa uma ação e sai pelo botão do painel.
 func _check_visits(run) -> void:
-	for kind in run.STOPS:
+	for kind in ["chapel", "shop", "tavern", "grave"]:
 		run.new_run()
 		run.end_battle("win", run.data.army)
 		run.take_reward(0)
@@ -165,6 +165,167 @@ func _check_visits(run) -> void:
 			"seguir viagem fecha a visita em " + kind)
 
 
+func _check_memory(run) -> void:
+	var path := "user://test-memory-%d.cfg" % Time.get_ticks_usec()
+	run.memory = MemoryBook.new(path)
+	run.new_run("undo", true)
+	check(run.data.power == "" and run.data.army.size() == 7 and not "contrato" in run.available_relics(),
+		"perfil novo começa com a guarda e só os poderes básicos")
+	run.data.wins = 2
+	run.end_battle("loss", run.data.army)
+	var book := MemoryBook.new(path)
+	check(book.shards == 3 and book.award(run.data.seed, 2, false) == 0, "derrota paga uma vez e persiste")
+	check(not book.unlock("undo") and book.unlock("sacrifice") and not book.unlock("sacrifice"),
+		"compra exige saldo e não se repete")
+	run.memory = MemoryBook.new(path)
+	run.new_run("sacrifice")
+	check(run.memory.shards == 0 and run.data.power == "sacrifice", "poder desbloqueado na próxima campanha")
+	run.start_battle(run.LAYERS, 0)
+	run.end_battle("win", run.data.army)
+	check(run.memory.shards == 6 and run.load_save() and run.memory.shards == 6, "chefe concede bônus uma vez")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	run.memory = MemoryBook.new("")
+	run.memory.owned = MemoryBook.UNLOCKS.keys()
+	run.new_run("pardon", true)
+	check(run.data.army.size() == 11 and run.army_strength() == 14 and run.available_relics().size() == 12,
+		"legião troca a torre por cinco peões sem aumentar a força")
+	run.data.erase("power")
+	run.data.erase("powers")
+	run.data.erase("unlocks")
+	run.save()
+	check(run.load_save() and run.choose_power("decree") and not run.choose_power("pardon"),
+		"campanha antiga aceita a escolha do poder uma única vez")
+
+
+func _check_road(run) -> void:
+	var found := {}
+	var valid := true
+	var rng := RandomNumberGenerator.new()
+	for k in 100:
+		rng.seed = k
+		run._gen_map(rng)
+		var extras := []
+		var arenas := 0
+		for row in run.data.map:
+			for node in row:
+				if node.kind in run.EXTRA_STOPS:
+					found[node.kind] = true
+					valid = valid and not node.kind in extras
+					extras.append(node.kind)
+				if node.kind == "arena":
+					arenas += 1
+					valid = valid and node.ai == 1 and not node.enemy.is_empty()
+		valid = valid and extras.size() == 3 and arenas == 1
+	check(valid and found.size() == run.EXTRA_STOPS.size(), "três paradas especiais distintas e uma arena por mapa")
+	for kind in run.EXTRA_STOPS:
+		run.new_run("pardon")
+		run.end_battle("win", run.data.army)
+		run.take_reward(0)
+		run.data.map[1][0].kind = kind
+		run.data.gold = 10
+		run.visit(1, 0)
+		var options := Roadside.choices(run)
+		check(run.load_save() and not options.is_empty() and Roadside.choices(run) == options, kind + " mantém opções no save")
+		if options.is_empty():
+			continue
+		var choice = options[0][0]
+		check(Roadside.act(run, "inexistente") == "" and Roadside.act(run, choice) != ""
+			and run.load_save() and Roadside.act(run, choice) == "", kind + " valida a escolha e impede repetição")
+		match kind:
+			"altar": check(run.data.fallen.size() == 1 and run.data.relics.size() == 1, "troca soldado por relíquia")
+			"forge": check(run.unit_by_uid(choice).tempered and run.data.gold == 6, "têmpera salva no soldado")
+			"oracle":
+				run.leave_visit()
+				run.start_battle(2, 0)
+				run.battle_node().kind = "arena"
+				run.end_battle("win", run.data.army)
+				check(run.has_relic(choice) and not choice in run.data.relic_offer and run.data.relic_offer.size() == 2
+					and run.data.last_report.gold >= 12 and run.data.reward.is_empty(), "arena cumpre a promessa e oferece relíquias distintas")
+			"dice": check(run.data.gold in [8, 12], "aposta ganha ou perde apenas o valor escolhido")
+			"library": check(run.data.power == choice, "biblioteca troca o poder")
+			"camp": check(run.data.army.any(func(u): return u.get("tempered", false)), "treino aplica têmpera")
+	run.new_run()
+	run.data.relics = ["livro", "coroa", "contrato", "moeda"]
+	run.end_battle("win", run.data.army.slice(0, 6), 1)
+	check(run.data.last_report.gold in [15, 17, 19], "contrato dobra a vitória e a moeda antes dos bônus de baixas e captura")
+
+
+func _check_boons() -> void:
+	var g := RemorseGame.new()
+	g.clear_board()
+	g._spawn(4, g.KING, g.WHITE)
+	g._spawn(60, g.KING, g.BLACK)
+	g._spawn(0, g.ROOK, g.WHITE, true)
+	g._spawn(8, g.PAWN, g.BLACK)
+	g._spawn(16, g.PAWN, g.BLACK)
+	g.boons.coroa = true
+	var capture := g.legal_moves(0).filter(func(m): return m.to == 8)
+	check(capture.size() == 1 and g.blocked_captures(0).is_empty(), "coroa habilita a captura com culpa")
+	if capture.is_empty():
+		return
+	g.make_move(capture[0])
+	check(g.boons.has("blood_used") and g.clone().blocked_captures(8).has(16), "IA vê a carga consumida")
+	g.undo()
+	check(not g.boons.has("blood_used") and g.board[0].guilty, "desfazer restaura a coroa")
+	g.board[0].tempered = true
+	g.board[0].guilty = false
+	g.make_move(capture[0])
+	check(not g.board[8].guilty and not g.board[8].tempered, "têmpera dispensa culpa na primeira captura")
+	g.boons.esperanca = true
+	g.board[8].guilty = true
+	g.refresh_boons()
+	check(not g.board[8].guilty and g.boons.has("hope_used"), "última esperança absolve os sobreviventes")
+	g.reset()
+	g.boons.bandeira = true
+	g.board[8].guilty = true
+	g.refresh_boons()
+	check(not g.board[8].guilty and g.protected_piece(g.board[8]), "bandeira protege os peões")
+	for i in range(9, 14):
+		g.board[i] = null
+	check(not g.protected_piece(g.board[8]), "bandeira perde efeito abaixo de quatro peões")
+
+
+func _check_powers(run) -> void:
+	var settings = root.get_node("Settings")
+	var original: bool = settings.onboarded
+	settings.onboarded = true
+	for key in MemoryBook.POWERS:
+		run.new_run(key)
+		run.data.army[1].guilty = true
+		run.data.army[2].guilty = true
+		if key == "pardon":
+			run.data.relics = ["sino"]
+		change_scene_to_file("res://scenes/game.tscn")
+		await scene_changed
+		var scene = current_scene
+		var g: RemorseGame = scene.game
+		var target: int = run.placement()[run.data.army[1].uid]
+		match key:
+			"pardon":
+				check(scene._cast(target) and not g.board.any(func(p): return p != null and p.guilty), "perdão toca o sino")
+			"summon":
+				check(not scene._cast(target) and scene._cast(3) and g.board[3].type == run.P
+					and scene._survivors().size() == 7, "convocação usa só casa livre e não persiste")
+			"decree":
+				check(scene._cast(12) and g.protected_piece(g.board[12]), "decreto protege o alvo")
+				g.ply += 2
+				check(not g.protected_piece(g.board[12]), "decreto expira no turno seguinte")
+			"sacrifice":
+				check(not scene._cast(4) and scene._cast(0) and scene._survivors().size() == 6
+					and not g.board[target].guilty, "sacrifício poupa o rei e absolve os aliados")
+			"undo":
+				var before := g.board.duplicate(true)
+				check(not scene._cast(-1), "não desfaz uma partida sem lances")
+				scene.ai_color = -1
+				scene._commit(g.legal_moves(12)[0])
+				scene._finish_fx()
+				scene._commit(g.all_legal_moves(g.BLACK)[0])
+				scene._finish_fx()
+				check(scene._cast(-1) and g.ply == 0 and g.board == before, "última ordem desfaz o turno inteiro")
+		check(scene.power_used and not scene._cast(target), "uma ativação por batalha para " + key)
+	settings.onboarded = original
+
+
 func _check_defeat(run) -> void:
 	# Evita que a primeira partida altere as preferências locais durante o teste.
 	var settings = root.get_node("Settings")
@@ -206,6 +367,7 @@ func _check_defeat(run) -> void:
 
 func _run() -> void:
 	var run = root.get_node("Run")
+	run.memory = MemoryBook.new("")  # não grava fragmentos no perfil do jogador
 	var saved_path: String = ProjectSettings.globalize_path(run.PATH)
 	var had_save := FileAccess.file_exists(run.PATH)
 	var backup := FileAccess.get_file_as_bytes(run.PATH) if had_save else PackedByteArray()
@@ -327,6 +489,11 @@ func _run() -> void:
 	print("== visitas às paradas")
 	await _check_visits(run)
 
+	print("== memórias, encontros, relíquias e poderes")
+	_check_memory(run)
+	_check_road(run)
+	_check_boons()
+	await _check_powers(run)
 	print("== derrota e volta ao menu")
 	await _check_defeat(run)
 

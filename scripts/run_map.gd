@@ -230,10 +230,11 @@ func _card(icon: Texture2D, title: String, price: int, cb: Callable, disabled :=
 
 
 ## Botão largo de relíquia: ícone, nome, descrição e preço (price <= 0 = sem preço).
-func _relic_button(key: String, price: int, cb: Callable, disabled := false) -> Button:
+func _relic_button(key: String, price: int, cb: Callable, disabled := false, wide := false) -> Button:
 	var r: Array = Run.RELICS[key]
 	var b := UI.button("", cb)
-	b.custom_minimum_size = Vector2(290, 62 if price > 0 else 52)
+	wide = wide or price > 0
+	b.custom_minimum_size = Vector2(290, 62 if wide else 52)
 	b.disabled = disabled
 	var hb := HBoxContainer.new()
 	hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -243,7 +244,7 @@ func _relic_button(key: String, price: int, cb: Callable, disabled := false) -> 
 	hb.add_theme_constant_override("separation", 8)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(hb)
-	hb.add_child(_tex_rect(MapArt.tex(MapArt.relic(key)), 2))
+	hb.add_child(_tex_rect(MapArt.relic_texture(key), 2))
 	var vb := VBoxContainer.new()
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -251,9 +252,9 @@ func _relic_button(key: String, price: int, cb: Callable, disabled := false) -> 
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(vb)
 	vb.add_child(_ignore_mouse(UI.label(r[0], UI.FS_UI, UI.INK)))
-	var dl := UI.label(r[1], UI.FS_UI if price > 0 else UI.FS_SMALL, UI.WINE)
+	var dl := UI.label(r[1], UI.FS_UI if wide else UI.FS_SMALL, UI.WINE)
 	dl.autowrap_mode = TextServer.AUTOWRAP_WORD
-	if price > 0:
+	if wide:
 		dl.add_theme_constant_override("line_spacing", -2)
 	vb.add_child(_ignore_mouse(dl))
 	if price > 0:
@@ -323,6 +324,8 @@ func _reward() -> void:
 	var gr := _gold_row("+%d de ouro   (total %d)" % [gold, Run.data.gold])
 	gr.alignment = BoxContainer.ALIGNMENT_BEGIN
 	col.add_child(gr)
+	if Run.data.last_report.has("relic"):
+		col.add_child(UI.label("Oráculo  ·  " + Run.RELICS[Run.data.last_report.relic][0], UI.FS_UI, UI.GOLD))
 	col.add_child(_wrap_label(_fallen_text(), UI.C_DIM))
 	var close := func(t: int):
 		Run.take_reward(t)
@@ -339,7 +342,7 @@ func _reward() -> void:
 
 
 func _relic_offer() -> void:
-	var col := _reward_panel("elite", "Relíquia", "A tropa de elite deixou algo para trás.")
+	var col := _reward_panel("elite", "Relíquia", "Os vencidos deixaram algo para trás.")
 	col.add_child(UI.label("Escolha uma relíquia:"))
 	for key in Run.data.relic_offer:
 		col.add_child(_relic_button(key, -1, func():
@@ -376,11 +379,11 @@ func _formation(layer := -1, i := -1) -> void:
 			desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			vb.add_child(desc)
 		if node.kind in Run.RECRUIT_CHANCE:
-			var gold := (8 if node.kind == "elite" else 4) + (2 if Run.has_relic("moeda") else 0)
-			hint = "%d a %d de ouro" % [gold, gold + 2]
-			if not Run.army_full():
+			var gold := Run.victory_gold(node.kind, 0)
+			hint = "%d a %d de ouro" % [gold, Run.victory_gold(node.kind, 2)]
+			if not Run.army_full() and Run.RECRUIT_CHANCE[node.kind] > 0:
 				hint += "  /  Recruta %d%%" % Run.RECRUIT_CHANCE[node.kind]
-			if node.kind == "elite" and Run.data.relics.size() < Run.RELICS.size():
+			if node.kind in ["elite", "arena"] and Run.data.relics.size() < Run.available_relics().size():
 				hint += "  /  Relíquia"
 	else:
 		hint += " As trocas são salvas na hora."
@@ -437,20 +440,21 @@ func _fill_visit(col: VBoxContainer, node: Dictionary, msg := "") -> void:
 		col.remove_child(child)
 		child.queue_free()
 	var panel: StopPanel = col.get_parent()
-	if node.kind in ["shop", "tavern"]:
+	if node.kind in ["shop", "tavern", "forge", "dice", "event", "camp"]:
 		panel.gold = Run.data.gold
 		panel.queue_redraw()
 	var again := func(text: String): _fill_visit(col, node, text)
 	if node.get("used", false):
 		var finished := {"chapel": "A oração terminou.", "tavern": "O novo recruta já está no exército.",
 			"grave": "Você já trouxe uma peça de volta."}
-		_notice(col, msg if msg != "" else finished[node.kind], UI.GOLD)
+		_notice(col, msg if msg != "" else node.get("result", finished.get(node.kind, "")), UI.GOLD)
 	else:
 		match node.kind:
 			"shop": _market(col, node, again, msg)
 			"tavern": _tavern(col, node, again)
 			"chapel": _chapel(col, node, again)
 			"grave": _cemetery(col, node, again)
+			_: _special_stop(col, node, again)
 	var exit_row := CenterContainer.new()
 	col.add_child(exit_row)
 	exit_row.add_child(UI.button("Seguir viagem", func():
@@ -458,6 +462,65 @@ func _fill_visit(col: VBoxContainer, node: Dictionary, msg := "") -> void:
 		_close_overlay()
 		scroll_target = _focus_scroll()
 		_check_overlays(), 168))
+
+
+func _confirm_stop(title: String, message: String, action: String, accept: Callable) -> void:
+	var col := UI.overlay(layer_overlay, title, 324)
+	var prompt: Control = col.get_meta("overlay")
+	if message != "":
+		col.add_child(_wrap_label(message))
+	col.add_child(UI.button(action, func():
+		prompt.queue_free()
+		accept.call()))
+	col.add_child(UI.button("Cancelar", prompt.queue_free))
+
+
+func _special_stop(col: VBoxContainer, node: Dictionary, again: Callable) -> void:
+	var options := Roadside.choices(Run)
+	var key: String = node.get("event", node.kind)
+	var hint: String = Roadside.INTRO.get(key, "")
+	if key == "altar" and not node.offer.is_empty():
+		var relic: Array = Run.RELICS[node.offer[0]]
+		hint = "Sacrifique um soldado por %s. %s" % [relic[0], relic[1]]
+	if options.is_empty():
+		match key:
+			"forge": hint = "Ouro insuficiente. A têmpera custa 4." if Run.data.gold < 4 else "Todos já receberam a têmpera."
+			"altar", "oracle": hint = "Não há relíquias disponíveis." if node.offer.is_empty() else "Poupe seu último soldado."
+			"dice": hint = "A aposta mínima é de 2 de ouro."
+			_: hint += " Hoje você só pode seguir viagem."
+	_notice(col, hint)
+	var apply := func(id):
+		var result := Roadside.act(Run, id)
+		if result != "":
+			Sfx.play("pop")
+			again.call(result)
+	var grid := GridContainer.new()
+	grid.columns = 4 if key in ["forge", "altar"] else 1
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 5)
+	col.add_child(grid)
+	for opt in options:
+		var id = opt[0]
+		var btn: Button
+		if key in ["forge", "altar"]:
+			var unit := Run.unit_by_uid(id)
+			var verb := "Sacrificar" if key == "altar" else "Forjar por 4 de ouro"
+			btn = UI.button(unit.name, _confirm_stop.bind(unit.name, hint, verb, apply.bind(id)))
+			btn.icon = _piece_tex(unit.type)
+			btn.add_theme_constant_override("icon_max_width", 18)
+			btn.add_theme_font_size_override("font_size", UI.FS_UI)
+		elif key == "oracle":
+			btn = _relic_button(id, -1, apply.bind(id), false, true)
+		elif id is String and id == "guard":
+			var info := "O peão deixa o exército em definitivo. %s" % Run.RELICS[node.offer[0]][1]
+			btn = UI.button(opt[1], _confirm_stop.bind("Proteger a aldeia?", info, "Deixar o peão", apply.bind(id)))
+		elif key == "library":
+			btn = UI.button(opt[1], _confirm_stop.bind(opt[1], MemoryBook.POWERS[id][1], "Aprender", apply.bind(id)))
+			btn.tooltip_text = MemoryBook.POWERS[id][1]
+		else:
+			btn = UI.button(opt[1], apply.bind(id))
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(btn)
 
 
 func _market(col: VBoxContainer, node: Dictionary, again: Callable, msg: String) -> void:
@@ -484,7 +547,7 @@ func _market(col: VBoxContainer, node: Dictionary, again: Callable, msg: String)
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(card)
 	var rk: String = node.get("relic", "")
-	if rk != "" and not Run.has_relic(rk):
+	if rk != "" and rk != Run.data.get("promised") and not Run.has_relic(rk):
 		col.add_child(_relic_button(rk, Run.RELIC_PRICE, func():
 			if Run.buy_relic():
 				Sfx.play("absolved")
@@ -637,7 +700,7 @@ func _node_center(layer: int, i: int, scr := INF) -> Vector2:
 ## peças inimigas; o resto mostra a construção.
 func _node_rect(layer: int, i: int, scr := INF) -> Rect2:
 	var kind: String = Run.data.map[layer][i].kind
-	var sz := MapArt.building(kind).size
+	var sz := Vector2(52, 52) if kind in Roadside.NAMES else MapArt.building(kind).size
 	if kind == "battle":
 		sz = Vector2(60, 44)
 	elif kind == "elite":
@@ -878,6 +941,8 @@ func _battle_title(node: Dictionary) -> String:
 
 
 func _kind_name(kind: String) -> String:
+	if Roadside.NAMES.has(kind):
+		return Roadside.NAMES[kind]
 	return {"battle": "Escaramuça", "elite": "Tropa de elite", "boss": Run.BOSS_NAME, "chapel": "Capela",
 		"shop": "Mercado", "grave": "Cemitério", "tavern": "Taverna"}[kind]
 
@@ -1009,11 +1074,15 @@ func _draw_caption(v: Control, layer: int, i: int) -> void:
 	var node: Dictionary = Run.data.map[layer][i]
 	var r := _caption_rect(layer, i)
 	var label := _kind_name(node.kind)
+	if node.kind == "dice":
+		label = "Apostas"
 	var ink := UI.CREAM_L
 	if node.kind not in Run.STOPS:
 		label = "Elite" if node.kind == "elite" else "Chefe"
 		if node.kind == "battle":
 			label = Run.troop_name(node)
+		if node.kind == "arena":
+			label = "Arena"
 		if label.is_empty():
 			label = "Batalha"
 		ink = UI.GOLD if node.kind == "battle" else UI.ROSE_L
@@ -1063,7 +1132,10 @@ func _draw_node(v: Control, layer: int, i: int, pulse: float) -> void:
 	if kind in ["battle", "elite"]:
 		_draw_squad(v, node, c, r.position.y - _node_rect(layer, i).position.y, shade)
 	else:
-		v.draw_texture_rect_region(MapArt.TEX, r, MapArt.building(kind), shade)
+		if kind in Roadside.NAMES:
+			v.draw_texture_rect(RoadArt.texture(kind), r, false, shade)
+		else:
+			v.draw_texture_rect_region(MapArt.TEX, r, MapArt.building(kind), shade)
 		if kind == "tavern" and not node.done:
 			MapArt.draw_smoke(v, r.position, anim_t + i)
 	if can:
@@ -1131,7 +1203,7 @@ func _draw() -> void:
 		if i == hovered_relic:
 			rr.position.y -= 2
 		_slot.draw(ci, rr)
-		draw_texture_rect_region(MapArt.TEX, Rect2(rr.position + Vector2(1, 0), Vector2(20, 20)), MapArt.relic(relics[i]))
+		draw_texture(MapArt.relic_texture(relics[i]), rr.position + Vector2(1, 0))
 
 	# exército (coluna da esquerda)
 	_panel.draw(ci, ARMY_BOX)
@@ -1150,7 +1222,7 @@ func _draw() -> void:
 			p.y -= 3
 		if u.guilty:
 			UI.draw_guilt_token(self, p)
-		UI.draw_piece(self, u.type, RemorseGame.WHITE, p, true, UI.GUILT_TINT if u.guilty else Color.WHITE)
+		UI.draw_piece(self, u.type, RemorseGame.WHITE, p, true, UI.GUILT_TINT if u.guilty else Run.army_tint())
 	for i in d.army.size():   # nuvens depois, por cima da fileira de cima
 		if d.army[i].guilty:
 			UI.draw_guilt_cloud(self, _unit_pos(i) - Vector2(0, 3 if i == hovered_unit else 0), anim_t, i * 0.23)
@@ -1220,7 +1292,7 @@ func _draw_tips() -> void:
 			tip += "  -  Caminho bloqueado"
 		elif reachable:
 			if node.kind in Run.STOPS:
-				tip = STOP_ACTION[node.kind]
+				tip = STOP_ACTION.get(node.kind, Roadside.HINTS.get(node.kind, ""))
 			else:
 				tip = "Tropa " + Run.strength_word(node)
 		elif node.kind in ["battle", "elite"]:
@@ -1238,6 +1310,8 @@ func _draw_tips() -> void:
 	if hovered_unit >= 0 and hovered_unit < d.army.size():
 		var u: Dictionary = d.army[hovered_unit]
 		var label := "%s  -  %s" % [u.name, RemorseGame.NAME_PT[u.type]]
+		if u.get("tempered", false):
+			label += "  ·  Têmpera"
 		var p := _unit_pos(hovered_unit)
 		_tip(label, Vector2(p.x + 16, p.y - 30))
 	for k in 3:
@@ -1472,7 +1546,7 @@ class FormationBoard extends Control:
 			if u.guilty:
 				UI.draw_guilt_token(self, p)
 			draw_set_transform(p + Vector2(16, 32), 0.0, sc)
-			UI.draw_piece(self, u.type, RemorseGame.WHITE, Vector2(-16, -32), false, UI.GUILT_TINT if u.guilty else Color.WHITE)
+			UI.draw_piece(self, u.type, RemorseGame.WHITE, Vector2(-16, -32), false, UI.GUILT_TINT if u.guilty else Run.army_tint())
 			draw_set_transform_matrix(Transform2D.IDENTITY)
 			if u.guilty:
 				clouds.append([p, s * 0.31])
@@ -1483,4 +1557,4 @@ class FormationBoard extends Control:
 			if uid >= 0:
 				var u: Dictionary = units[uid]
 				UI.draw_piece(self, u.type, RemorseGame.WHITE, (mouse - Vector2(16, 24)).round(), true,
-					UI.GUILT_TINT if u.guilty else Color.WHITE)
+					UI.GUILT_TINT if u.guilty else Run.army_tint())

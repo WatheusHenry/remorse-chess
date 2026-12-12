@@ -7,6 +7,7 @@ const MENU := "res://scenes/menu.tscn"
 const RETURN_TIME := 15.0
 
 var _time := 0.0
+var _shards := 0
 var _subtitle := ""
 var _stats: Array[String] = []
 
@@ -28,6 +29,7 @@ func _ready() -> void:
 	var stage: int = d.battle[0] + 1 if not d.battle.is_empty() else d.pos[0] + 2
 	var survivors: Array = d.army.filter(func(u): return u.type != RemorseGame.KING)
 	_stats = ["%d/%d" % [stage, d.map.size()], str(d.wins), str(survivors.size()), str(d.fallen.size())]
+	_shards = d.last_report.get("shards", 0)
 	Run.clear()
 
 	var back := UI.button("Voltar ao menu", _return_to_menu, 176)
@@ -77,6 +79,10 @@ func _draw() -> void:
 			draw_rect(Rect2(x, 231, 1, 38), UI.WINE)
 		draw_string(UI.font(), Vector2(x, 241), labels[i], HORIZONTAL_ALIGNMENT_CENTER, 112, UI.FS_UI, UI.C_DIM)
 		draw_string(UI.font(), Vector2(x, 268), _stats[i], HORIZONTAL_ALIGNMENT_CENTER, 112, UI.FS_TITLE, UI.CREAM_L)
+	if _shards > 0:
+		UI.outlined(self, Vector2(0, 156), "+%d %s de Memória   /   Total %d" % [
+			_shards, "Fragmento" if _shards == 1 else "Fragmentos", Run.memory.shards],
+			UI.FS_TEXT, UI.GOLD, 640, HORIZONTAL_ALIGNMENT_CENTER)
 	var seconds := maxi(0, ceili(RETURN_TIME - _time))
 	draw_string(UI.font(), Vector2(0, 340), "Retorno automático em %d s" % seconds,
 		HORIZONTAL_ALIGNMENT_CENTER, 640, UI.FS_UI, UI.C_DIM)
