@@ -126,7 +126,7 @@ func new_run() -> void:
 	rng.randomize()
 	data = {"seed": rng.seed, "pos": [-1, 0], "map": [], "army": [], "next_uid": 1,
 		"names": NAMES.duplicate(), "fallen": [], "wins": 0, "reward": [], "battle": [],
-		"intro": true, "outcome": "", "last_report": {},
+		"outcome": "", "last_report": {},
 		"gold": START_GOLD, "visit": [],
 		"relics": [], "relic_offer": [], "seen": [], "placement": {}, "blocked": []}
 	data.names.shuffle()
@@ -135,7 +135,7 @@ func new_run() -> void:
 	for t in [N, R, P, P, P]:
 		_add_unit(t)
 	_gen_map(rng)
-	save()
+	start_battle(0, 0)
 
 
 func _add_unit(type: int, nm := "", guilty := false) -> void:
@@ -146,40 +146,47 @@ func _add_unit(type: int, nm := "", guilty := false) -> void:
 
 
 func _gen_map(rng: RandomNumberGenerator) -> void:
+	# Quatro janelas de apoio, separadas por uma ou duas lutas.
+	# Mercado e taverna se alternam entre o começo e a reta final.
+	var market_first := rng.randf() < 0.5
+	var rest := rng.randi_range(3, 4)
+	var first_elite := rng.randi_range(2, rest - 1)
 	var map: Array = []
 	for layer in LAYERS:
-		var n := 2 if layer == 0 else rng.randi_range(2, 3)   # começo com só 2 opções
-		if layer == LAYERS - 1:
-			n = rng.randi_range(2, 3)
-		elif layer >= 3 and rng.randf() < 0.18:
-			n = 1   # gargalo: todos os caminhos passam por aqui
+		var kinds: Array = ["battle", "battle"]
+		if layer == 0:
+			kinds = ["battle"]   # a primeira escolha de rota vem depois da vitória
+		elif layer == 1 or layer == 6:
+			var shop := (layer == 1) == market_first
+			kinds.insert(1, "shop" if shop else "tavern")
+		elif layer == rest:
+			kinds = ["grave", "battle", "chapel"]
+			if rng.randf() < 0.5:
+				kinds.reverse()
+		elif layer == LAYERS - 1:
+			kinds.insert(1, "chapel")
+		elif layer in [first_elite, 5, 7]:
+			if rng.randf() < 0.5:
+				kinds.append("battle")
+			kinds[rng.randi_range(0, kinds.size() - 1)] = "elite"
+
 		var nodes: Array = []
-		for i in n:
-			var kind := "battle"
-			if layer >= 2 and (rng.randf() < 0.28 or (n == 1 and rng.randf() < 0.6)):
-				kind = "elite"
-			elif layer >= 1 and n > 1 and rng.randf() < 0.38:
-				kind = _roll_stop(rng, layer)
-			# posição orgânica: espalhado na largura, com um pouco de ruído
-			var x := (i + 0.5) / n + rng.randf_range(-0.15, 0.15) / n
-			var troop := _roll_troop(rng, layer, kind)
-			nodes.append({"kind": kind, "done": false, "links": [], "x": clampf(x, 0.08, 0.92),
-				"dy": rng.randf_range(-7, 7), "troop": troop, "enemy": _gen_enemy(rng, layer, kind, troop),
-				"ai": _ai_for(layer, kind)})
-		# toda camada larga tem pelo menos uma batalha (o ouro vem delas)
-		var fights := nodes.filter(func(nd): return nd.kind in ["battle", "elite"])
-		if fights.is_empty():
-			_make_battle(rng, nodes[0], layer)
-		# antes do chefe sempre há uma capela no caminho
-		if layer == LAYERS - 1:
-			nodes[rng.randi() % n].kind = "chapel"
-			if nodes.filter(func(nd): return nd.kind in ["battle", "elite"]).is_empty():
-				_make_battle(rng, nodes[0 if nodes[0].kind != "chapel" else 1], layer)
-		for nd in nodes:
-			if nd.kind in STOPS:
-				nd.enemy = []
-				nd.troop = ""
-				nd.ai = 0
+		var troops := TROOPS.keys().filter(func(k): return TROOPS[k][4] <= layer)
+		# Nos dois primeiros orçamentos, Patrulha e Cavalaria são idênticas.
+		if layer <= 1:
+			troops.erase("patrulha" if rng.randf() < 0.5 else "cavalaria")
+		for i in kinds.size():
+			var kind: String = kinds[i]
+			var x := (i + 0.5 + rng.randf_range(-0.15, 0.15)) / kinds.size()
+			var nd := {"kind": kind, "done": false, "links": [], "x": x,
+				"dy": rng.randf_range(-5, 5), "troop": "", "enemy": [], "ai": 0}
+			if kind in ["battle", "elite"]:
+				nd.troop = "guarda"
+				if kind == "battle":
+					nd.troop = troops.pop_at(rng.randi_range(0, troops.size() - 1))
+				nd.enemy = _gen_enemy(rng, layer, kind, nd.troop)
+				nd.ai = _ai_for(layer, kind)
+			nodes.append(nd)
 			if nd.kind == "shop":
 				nd.stock = _roll_stock(rng, layer)
 				nd.relic = RELICS.keys()[rng.randi() % RELICS.size()] if rng.randf() < 0.6 else ""
@@ -190,36 +197,18 @@ func _gen_map(rng: RandomNumberGenerator) -> void:
 	map.append([{"kind": "boss", "done": false, "links": [], "x": 0.5, "dy": 0.0,
 		"enemy": [Q, R, R, B, N, P, P, P, P, P, P], "ai": 1,
 		"power": BOSS_POWERS.keys()[rng.randi() % BOSS_POWERS.size()]}])
-	# cada nó liga ao vizinho mais próximo (em x) da camada de cima, às vezes a dois;
-	# depois ninguém pode ficar órfão. Ligar pelos mais próximos quase não cruza trilhas.
-	for layer in map.size() - 1:
-		var a: Array = map[layer]
-		var b: Array = map[layer + 1]
-		for i in a.size():
-			var order := range(b.size())
-			order.sort_custom(func(p, q): return absf(b[p].x - a[i].x) < absf(b[q].x - a[i].x))
-			a[i].links.append(order[0])
-			if order.size() > 1 and absf(b[order[1]].x - a[i].x) < 0.4 and rng.randf() < 0.45:
-				a[i].links.append(order[1])
-		for j in b.size():
-			var linked := false
-			for i in a.size():
-				if j in a[i].links:
-					linked = true
-			if not linked:
-				var best := 0
-				for i in a.size():
-					if absf(a[i].x - b[j].x) < absf(a[best].x - b[j].x):
-						best = i
-				a[best].links.append(j)
+	# Em fileiras de três, cada ala alcança o centro e o seu lado.
+	# O centro pode mudar de ala. Assim nenhum destino fica isolado
+	# e sempre há uma batalha comum, inclusive ao lado de cada elite.
+	for layer in LAYERS:
+		var row: Array = map[layer]
+		var width: int = map[layer + 1].size()
+		for i in row.size():
+			if row.size() == 1 or width <= 2 or (row.size() == 3 and i == 1):
+				row[i].links = range(width)
+			else:
+				row[i].links = [0, 1] if i == 0 else [1, 2]
 	data.map = map
-
-
-func _roll_stop(rng: RandomNumberGenerator, layer: int) -> String:
-	var pool := ["chapel", "shop", "shop", "tavern", "tavern"]
-	if layer >= 2:
-		pool.append_array(["grave", "grave"])
-	return pool[rng.randi() % pool.size()]
 
 
 func _roll_stock(rng: RandomNumberGenerator, layer: int) -> Array:
@@ -235,22 +224,6 @@ func _ai_for(layer: int, kind: String) -> int:
 	if kind == "elite":
 		return 1
 	return 0 if layer < 4 else 1
-
-
-## Um nó que era parada vira batalha comum (com tropa e exército novos).
-func _make_battle(rng: RandomNumberGenerator, nd: Dictionary, layer: int) -> void:
-	nd.kind = "battle"
-	nd.troop = _roll_troop(rng, layer, "battle")
-	nd.enemy = _gen_enemy(rng, layer, "battle", nd.troop)
-	nd.ai = _ai_for(layer, "battle")
-
-
-## Tipo de tropa de uma batalha: elite é sempre a Guarda Cinzenta.
-func _roll_troop(rng: RandomNumberGenerator, layer: int, kind: String) -> String:
-	if kind == "elite":
-		return "guarda"
-	var pool: Array = TROOPS.keys().filter(func(k): return TROOPS[k][4] <= layer)
-	return pool[rng.randi() % pool.size()]
 
 
 static func budget(layer: int, kind: String) -> int:
@@ -300,12 +273,16 @@ static func troop_name(node: Dictionary) -> String:
 	return TROOPS[k][0] if TROOPS.has(k) else ""
 
 
+func army_strength() -> int:
+	var total := 0
+	for u in data.army:
+		total += VALUE.get(u.type, 0)
+	return total
+
+
 ## Força da tropa comparada com o seu exército (material, sem os reis).
 func strength_word(node: Dictionary) -> String:
-	var mine := 0
-	for u in data.army:
-		mine += VALUE.get(u.type, 0)
-	var ratio := float(material(node.enemy)) / maxf(1.0, mine)
+	var ratio := float(material(node.enemy)) / maxf(1.0, army_strength())
 	if ratio < 0.75:
 		return "mais fraca que você"
 	return "parelha com você" if ratio <= 1.15 else "mais forte que você"
@@ -412,6 +389,11 @@ func resurrect(k: int) -> String:
 	return u.name
 
 
+## Saves anteriores à abertura direta têm duas batalhas iniciais no mapa.
+func in_opening() -> bool:
+	return active() and data.battle == [0, 0] and data.map[0].size() == 1
+
+
 func battle_node() -> Dictionary:
 	if data.is_empty() or data.battle.is_empty():
 		return {}
@@ -445,7 +427,9 @@ func end_battle(outcome: String, survivors: Array) -> void:
 	if outcome != "win":
 		# retirada ou empate: ninguém avança e o inimigo continua no caminho
 		data.blocked = data.battle.duplicate()
-		data.battle = []
+		# Sem mapa ainda, Continuar repete o confronto com os sobreviventes.
+		if not in_opening():
+			data.battle = []
 		save()
 		return
 	data.blocked = []

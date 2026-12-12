@@ -20,7 +20,7 @@ var vs_ai := true
 var ai_level := 1        ## 0 fácil, 1 médio, 2 difícil
 var human_color := 0     ## 0 brancas, 1 pretas, 2 sorteio
 var onboarded := false   ## já viu o tutorial da primeira partida
-var seen_prologue := false  ## já viu o prólogo da campanha
+var started_campaign := false  ## já entrou na campanha ao menos uma vez
 
 
 func _ready() -> void:
@@ -38,7 +38,7 @@ func _ready() -> void:
 		ai_level = cf.get_value("match", "ai_level", ai_level)
 		human_color = cf.get_value("match", "human_color", human_color)
 		onboarded = cf.get_value("misc", "onboarded", onboarded)
-		seen_prologue = cf.get_value("misc", "seen_prologue", seen_prologue)
+		started_campaign = cf.get_value("misc", "started_campaign", cf.get_value("misc", "seen_prologue", false))
 		# configurações antigas ainda no padrão de antes (100%) passam para o padrão novo
 		if cf.get_value("misc", "version", 1) < 2 and is_equal_approx(crt_strength, 1.0):
 			crt_strength = 0.5
@@ -61,7 +61,7 @@ func set_value(key: String, value) -> void:
 	cf.set_value("match", "ai_level", ai_level)
 	cf.set_value("match", "human_color", human_color)
 	cf.set_value("misc", "onboarded", onboarded)
-	cf.set_value("misc", "seen_prologue", seen_prologue)
+	cf.set_value("misc", "started_campaign", started_campaign)
 	cf.set_value("misc", "version", VERSION)
 	cf.save(PATH)
 	changed.emit()

@@ -101,15 +101,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _on_campaign() -> void:
-	if not Run.has_save() and not Settings.seen_prologue:
-		_new_campaign()   # primeira vez: direto para o prólogo
+	if not Run.has_save() and not Settings.started_campaign:
+		_new_campaign()   # primeira vez: direto para o tabuleiro
 		return
 	var vb := UI.overlay(self, "Campanha", 250)
 	var layer: Control = vb.get_meta("overlay")
 	if Run.has_save():
 		vb.add_child(UI.button("Continuar", func():
 			if Run.load_save():
-				Fx.change_scene(RUN_SCENE)))
+				Fx.change_scene(GAME_SCENE if Run.in_opening() and Run.data.outcome == "" else RUN_SCENE)))
 		vb.add_child(UI.button("Nova campanha", func():
 			layer.queue_free()
 			var cv := UI.overlay(self, "Começar de novo?", 270)
@@ -125,14 +125,11 @@ func _on_campaign() -> void:
 	vb.add_child(UI.button("Voltar", func(): layer.queue_free()))
 
 
-## Nova campanha; na primeira vez passa pelo prólogo antes do mapa.
 func _new_campaign() -> void:
 	Run.new_run()
-	if Settings.seen_prologue:
-		Fx.change_scene(RUN_SCENE)
-	else:
-		Settings.set_value("seen_prologue", true)
-		Story.play(Lore.PROLOGUE, RUN_SCENE)
+	if not Settings.started_campaign:
+		Settings.set_value("started_campaign", true)
+	Fx.change_scene(GAME_SCENE)
 
 
 func _on_play() -> void:

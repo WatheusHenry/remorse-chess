@@ -16,21 +16,72 @@ func _initialize() -> void:
 	process_frame.connect(_run, CONNECT_ONE_SHOT)   # os autoloads entram depois do _initialize
 
 
+## Confere as escolhas de cada posição, inclusive as das duas alas.
+func _check_routes(run) -> void:
+	var rng := RandomNumberGenerator.new()
+	var bad_start := 0
+	var opening_armies := {}
+	var dead_ends := 0
+	var no_battle := 0
+	var no_chapel := 0
+	var no_support := 0
+	var orphans := 0
+	for k in 1000:
+		rng.seed = k
+		run._gen_map(rng)
+		var map: Array = run.data.map
+		var opening: Dictionary = map[0][0]
+		opening_armies[str(opening.enemy)] = true
+		if map[0].size() != 1 or opening.kind != "battle" or opening.ai != 0 \
+				or run.material(opening.enemy) != run.BUDGET[0] or opening.links.size() != map[1].size():
+			bad_start += 1
+		var last_support := -1
+		for layer in run.LAYERS:
+			var targets: Array = map[layer + 1]
+			var reached := {}
+			var support_for_all := true
+			for node in map[layer]:
+				var options := {}
+				for j in node.links:
+					reached[j] = true
+					options[targets[j].kind] = true
+				if layer == run.LAYERS - 1:
+					if node.links != [0] or targets[0].kind != "boss":
+						dead_ends += 1
+					continue
+				if node.links.size() < 2 or node.links[0] == node.links[1]:
+					dead_ends += 1
+				if not options.has("battle"):
+					no_battle += 1
+				if layer == run.LAYERS - 2 and not options.has("chapel"):
+					no_chapel += 1
+				if not options.keys().any(func(kind): return kind in run.STOPS):
+					support_for_all = false
+			orphans += targets.size() - reached.size()
+			if support_for_all and layer < run.LAYERS - 1:
+				if layer + 1 - last_support > 3:
+					no_support += 1
+				last_support = layer + 1
+	check(bad_start == 0, "abertura fácil com todos os caminhos seguintes disponíveis")
+	check(opening_armies.size() > 1, "o inimigo inicial varia entre campanhas")
+	check(dead_ends == 0, "duas ou mais saídas até a última camada, depois o chefe")
+	check(orphans == 0, "todos os destinos têm entrada")
+	check(no_battle == 0, "sempre há batalha comum como alternativa à elite ou parada")
+	check(no_support == 0, "no máximo duas lutas obrigatórias entre oportunidades de apoio")
+	check(no_chapel == 0, "qualquer rota permite visitar a capela antes do chefe")
+
+
 func _run() -> void:
 	var run = root.get_node("Run")
 	var saved_path: String = ProjectSettings.globalize_path(run.PATH)
 	var had_save := FileAccess.file_exists(run.PATH)
 	var backup := FileAccess.get_file_as_bytes(run.PATH) if had_save else PackedByteArray()
 
-	print("== retirada nao pula o inimigo")
+	print("== campanha começa no tabuleiro")
 	run.new_run()
+	check(run.load_save() and run.in_opening(), "a abertura fica salva antes do primeiro lance")
 	var d: Dictionary = run.data
-	var first: Array = []
-	for i in d.map[0].size():
-		first.append(i)
-	d.map[0][0].kind = "battle"
-	d.map[0][0].enemy = [RemorseGame.PAWN]
-	run.start_battle(0, 0)
+	check(run.battle_node() == d.map[0][0] and d.wins == 0, "enfrenta a primeira tropa sem avançar")
 	var survivors: Array = []
 	for u in d.army:
 		survivors.append({"uid": u.uid, "type": u.type, "guilty": u.guilty})
@@ -38,16 +89,13 @@ func _run() -> void:
 	check(d.pos == [-1, 0], "continua no acampamento depois de recuar")
 	check(not d.map[0][0].done, "a batalha não conta como feita")
 	check(run.reachable(0, 0), "a mesma batalha continua disponível")
-	var others_open := false
-	for i in first:
-		if i != 0 and run.reachable(0, i):
-			others_open = true
-	check(not others_open, "não dá para trocar de caminho: o inimigo barra")
+	check(run.in_opening() and d.blocked == [0, 0], "a retirada mantém a primeira batalha pendente")
 	check(d.reward.is_empty() and d.wins == 0, "sem recompensa nem vitória")
 
 	print("== vencer libera o caminho")
-	run.start_battle(0, 0)
 	run.end_battle("win", survivors)
+	check(not run.in_opening() and d.battle.is_empty(), "a vitória encerra a abertura")
+	check(d.wins == 1 and d.reward.size() == 3 and d.gold > run.START_GOLD, "primeira vitória já dá ouro e recrutamento")
 	check(d.pos == [0, 0], "avança para a batalha vencida")
 	check(d.map[0][0].done, "batalha marcada como feita")
 	check(d.blocked.is_empty(), "caminho liberado")
@@ -57,12 +105,40 @@ func _run() -> void:
 			next_open = true
 	check(next_open, "a próxima camada abre")
 
+	run.take_reward(0)
+	print("== formação no mapa")
+	var original: Dictionary = run.placement()
+	var edited := original.duplicate()
+	var king: int = run.data.army[0].uid
+	var bishop: int = run.data.army[1].uid
+	edited[king] = original[bishop]
+	edited[bishop] = original[king]
+	run.set_placement(edited)
+	check(run.load_save() and run.placement() == edited, "troca de casas persiste no save")
+	check(run.data.battle.is_empty() and run.data.pos == [0, 0], "editar não inicia batalha nem avança")
+	run._add_unit(RemorseGame.KNIGHT)
+	var recruited: Dictionary = run.placement()
+	var recruit_uid: int = run.data.army.back().uid
+	check(edited.keys().all(func(uid): return recruited[uid] == edited[uid])
+		and recruited.has(recruit_uid) and not recruited[recruit_uid] in edited.values(),
+		"recruta ocupa casa livre sem deslocar a formação")
+
+	print("== retirada no mapa")
+	d = run.data
+	run.start_battle(1, 0)
+	run.end_battle("draw", survivors)
+	check(d.battle.is_empty() and run.reachable(1, 0) and not run.reachable(1, 1),
+		"após a abertura, recuar volta ao mapa com o caminho bloqueado")
+
 	print("== empate no chefe tambem nao avanca")
 	var last: int = d.map.size() - 1
 	d.pos = [last - 1, 0]
 	run.start_battle(last, 0)
 	run.end_battle("draw", survivors)
 	check(d.outcome == "" and d.pos == [last - 1, 0], "chefe continua esperando")
+
+	print("== rotas em 1000 sementes")
+	_check_routes(run)
 
 	print("== tropas: cada batalha tem tipo, força pela camada e a peça da tropa")
 	var bad_troop := 0

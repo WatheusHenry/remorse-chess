@@ -105,8 +105,8 @@ func _ready() -> void:
 		"depth": 6, "depth_color": UI.INK})
 	_setup_match()
 	Music.play("boss" if run_mode and Run.battle_node().get("kind", "") == "boss" else "game")
-	if not Settings.onboarded:
-		# primeira partida: tutorial antes de começar (a IA espera, como na pausa)
+	if not run_mode and not Settings.onboarded:
+		# Na campanha o tutorial fica disponível na pausa.
 		Settings.set_value("onboarded", true)
 		pause_layer = Tutorial.open(self, func(): pause_layer = null)
 
@@ -179,22 +179,12 @@ func _setup_run_battle() -> void:
 			for p in mine.slice(0, 3):
 				p.guilty = true
 	_apply_relics()
-	_battle_intro.call_deferred(node.kind == "boss")
+	if node.kind == "boss":
+		_boss_intro.call_deferred()
 
 
-## Falas antes da luta (primeira batalha da campanha e chefe) e o anúncio do poder do chefe.
-func _battle_intro(boss: bool) -> void:
-	var lines: Array = []
-	if boss:
-		lines = Lore.BOSS
-	elif not Run.seen("first_battle"):
-		lines = Lore.FIRST_BATTLE
-	Run.mark_seen("first_battle")
-	if lines.is_empty():
-		if boss_power != "":
-			_announce_boss()
-		return
-	pause_layer = Dialogue.open(self, lines, func():
+func _boss_intro() -> void:
+	pause_layer = Dialogue.open(self, Lore.BOSS, func():
 		pause_layer = null
 		if boss_power != "":
 			_announce_boss())
@@ -469,6 +459,9 @@ func _draw() -> void:
 		var pw: String = "Poder: " + Run.BOSS_POWERS[boss_power][0]
 		var w := UI.plaque_width(pw, UI.FS_TEXT, 32)
 		UI.draw_plaque(self, Rect2(roundf(320 - w / 2), 1, w, 28), pw, UI.FS_TEXT, UI.GOLD)
+	elif run_mode and Run.in_opening() and game.move_log.is_empty() and Run.data.get("blocked", []).is_empty():
+		var w := UI.plaque_width(Lore.FIRST_BATTLE)
+		UI.draw_plaque(self, Rect2(roundf(320 - w / 2), 2, w, 26), Lore.FIRST_BATTLE)
 	draw_texture(TEX_BOARD, BOARD_POS)
 
 	var absolving := game.absolving_ids()
@@ -921,7 +914,7 @@ func _restart() -> void:
 # ---------------------------------------------------------------- pausa e fim
 
 func _open_pause() -> void:
-	if pause_layer != null or end_layer != null:
+	if pause_layer != null or end_layer != null or (run_mode and game.result != ""):
 		return
 	_deselect()
 	var vb := UI.overlay(self, "Pausa", 230)
@@ -934,8 +927,9 @@ func _open_pause() -> void:
 	if run_mode:
 		var retreat := UI.button("Bater em retirada", func():
 			Run.end_battle("draw", _survivors())
-			Fx.change_scene(RUN_SCENE))
-		retreat.tooltip_text = "Volta ao mapa sem recompensa. Quem caiu não volta, e o inimigo continua no caminho."
+			Fx.change_scene(MENU_SCENE if Run.in_opening() else RUN_SCENE))
+		retreat.tooltip_text = "Volta ao menu. Ao continuar, os sobreviventes tentam de novo." if Run.in_opening() \
+			else "Volta ao mapa sem recompensa. Quem caiu não volta, e o inimigo continua no caminho."
 		vb.add_child(retreat)
 	else:
 		vb.add_child(UI.button("Menu principal", func(): Fx.change_scene(MENU_SCENE)))
@@ -973,14 +967,13 @@ func _open_run_end() -> void:
 	var outcome := "draw"
 	if won:
 		outcome = "win" if game.turn == ai_color else "loss"
-	var fallen: Array = []
-	var alive := {}
-	for s in _survivors():
-		alive[s.uid] = true
-	for id in unit_of:
-		if not alive.has(unit_of[id].uid):
-			fallen.append(unit_of[id].name)
+	var opening := Run.in_opening()
 	Run.end_battle(outcome, _survivors())
+	if opening and outcome == "win":
+		# O próprio mapa mostra vitória, baixas e recrutamento.
+		Fx.change_scene(RUN_SCENE)
+		return
+	var fallen: Array = Run.data.last_report.fallen
 	var title: String = {"win": "Vitória!", "loss": "Derrota...", "draw": "Empate"}[outcome]
 	var vb := UI.overlay(self, title, 300)
 	end_layer = vb.get_meta("overlay")
@@ -999,7 +992,14 @@ func _open_run_end() -> void:
 	fl.autowrap_mode = TextServer.AUTOWRAP_WORD
 	fl.custom_minimum_size.x = 280
 	vb.add_child(fl)
-	vb.add_child(UI.button("Continuar", func(): Fx.change_scene(RUN_SCENE)))
+	if opening and outcome == "draw":
+		vb.add_child(UI.button("Tentar de novo", func(): Fx.change_scene(scene_file_path)))
+		vb.add_child(UI.button("Voltar ao menu", func(): Fx.change_scene(MENU_SCENE)))
+	elif opening and outcome == "loss":
+		vb.add_child(UI.button("Voltar ao menu", func(): Run.clear(); Fx.change_scene(MENU_SCENE)))
+		Dialogue.open(self, Lore.GAME_OVER, Callable())
+	else:
+		vb.add_child(UI.button("Continuar", func(): Fx.change_scene(RUN_SCENE)))
 
 
 func _close_end() -> void:

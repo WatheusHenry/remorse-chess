@@ -37,8 +37,8 @@ const PROLOGUE := [
 		+ "Um sacrifício calculado.\n\nMorreram todos. Menos um."},
 	{"art": "ermo", "title": "Ermo, o Peão Bruxo",
 		"text": "Anos depois, aquele peão entrou no salão do trono.\n\n"
-		+ "[color=#c9b8ff]\"Que cada golpe pese em quem o dá. E você, que nunca sentiu nada, vai ver os seus sentirem por você... "
-		+ "até o dia em que encarar quem mais feriu.\"[/color]"},
+		+ "[color=#c9b8ff]\"O senhor disse que voltava pra nos buscar. Eu esperei até o rio baixar.\"[/color]\n\n"
+		+ "[color=#c9b8ff]\"Agora cada golpe vai pesar nas mãos dos seus soldados. E o senhor vai assistir.\"[/color]"},
 	{"art": "curse", "title": "A Maldição",
 		"text": "Desde então, todo soldado de Alvor que derruba um inimigo fica com o peso nas mãos e não consegue mais erguer a arma.\n\n"
 		+ "Só o rei não sente nada. Não é um privilégio: é a parte mais cruel da maldição."},
@@ -47,20 +47,24 @@ const PROLOGUE := [
 		+ "[color=#ff8a9a]Morvan, o Rei de Cinza[/color], com o General Cinzento à frente das tropas.\n\nAlvor caiu em uma noite."},
 	{"art": "flight", "title": "A Fuga",
 		"text": "Aurélio escapou com o que sobrou: o Abade, um cavalo, uma torre e três peões.\n\n"
-		+ "[color=#ffe48a]\"Basta vencer Morvan e eu fico livre.\"[/color]\n\nSeria só mais uma vitória. Ele ainda não entendeu."},
+		+ "[color=#ffe48a]\"Que caminho Morvan tomou?\"[/color]\n"
+		+ "\"Majestade, a gente mal saiu da cidade.\"\n"
+		+ "[color=#ffe48a]\"Eu sei, Abade. Por onde?\"[/color]"},
 ]
 
 ## Epílogo do Ato I (depois de vencer o General). A última página recebe o resumo da campanha.
 const EPILOGUE := [
 	{"art": "general_down", "title": "O General Cai",
-		"text": "O General Cinzento cai de joelhos. Antes do fim, ele ri.\n\n"
-		+ "[color=#ff8a9a]\"Estas terras eram verdes, Invicto. Antes de você passar por elas.\"[/color]"},
+		"text": "O General Cinzento cai de joelhos. Aponta para a outra margem do rio.\n\n"
+		+ "[color=#ff8a9a]\"Ali, perto da ponte. Ainda dá pra ver a roda do moinho.\"[/color]"},
 	{"art": "ashlands", "title": "As Terras de Cinza",
-		"text": "Além da fronteira, tudo é cinza. Aurélio reconhece o rio, a ponte, o moinho queimado. "
-		+ "Ele já esteve aqui. Foi ele quem mandou queimar.\n\nPela primeira vez, o rei não sabe o que dizer."},
+		"text": "Aurélio reconhece a curva do rio. Lembra do moinho, das casas e dos campos de trigo. "
+		+ "Agora só vê cinzas.\n\n"
+		+ "[color=#ffe48a]\"Fui eu que mandei pôr fogo.\"[/color]"},
 	{"art": "ermo_watch", "title": "Ermo",
-		"text": "[color=#c9b8ff]\"Está começando a lembrar. Que bom.\"[/color]\n\n"
-		+ "[color=#c9b8ff]\"Mas lembrar não basta. Morvan espera no fim das cinzas, e a conta ainda não foi paga.\"[/color]"},
+		"text": "[color=#c9b8ff]\"E eu que achei que o senhor tinha esquecido.\"[/color]\n\n"
+		+ "[color=#ffe48a]\"Ermo... quem morava aqui?\"[/color]\n\n"
+		+ "[color=#c9b8ff]\"Pergunte ao Morvan. Ele sabe o nome de cada um.\"[/color]"},
 	{"art": "survivors", "title": "Fim do Ato I", "text": ""},
 ]
 
@@ -68,44 +72,41 @@ const EPILOGUE_SUMMARY := "Voltaram com o rei: %s.\nFicaram pelo caminho: %d.\n\
 
 # ---------------------------------------------------------------- falas
 
-## Começo de cada campanha, no mapa.
-const INTRO := [
-	["ermo", "Então o Invicto fugiu. É a primeira vez, não é?"],
-	["rei", "Saia da minha frente, peão. Vou atravessar a fronteira, vencer Morvan e acabar com a sua maldição."],
-	["ermo", "Vá. Cada passo vai custar alguém. Eu vou estar olhando."],
-	["abade", "Majestade... eles vão segui-lo, todos eles. Tente trazê-los de volta."],
-]
+## Aparece acima do tabuleiro até o primeiro lance, sem interromper o jogo.
+const FIRST_BATTLE := "Abade: Majestade, eles nos alcançaram."
 
-## Antes da primeira batalha da campanha.
-const FIRST_BATTLE := [
-	["abade", "Lembre-se, Majestade: quem derrubar um inimigo vai carregar o peso. Não golpeia de novo até ser absolvido."],
-	["rei", "Então que golpeiem bem na primeira vez."],
-]
-
-## Na volta ao mapa, a primeira vez que alguém está culpado.
+## Na volta ao mapa, use os nomes dos soldados daquela campanha.
 const FIRST_GUILT := [
-	["ermo", "Viu a nuvem em cima deles? Pesada, não é?"],
-	["ermo", "Você não sente nada. Eles sentem por você."],
+	["rei", "Por que {guilty} está tremendo tanto?"],
+	["ermo", "E o senhor, Majestade? Está tremendo?"],
+	["rei", "Não."],
+	["ermo", "É. No Vau também não tremeu."],
 ]
 
-## Na volta ao mapa, a primeira vez que alguém cai. %s = nome de quem caiu.
 const FIRST_FALLEN := [
-	["abade", "%s não volta mais, Majestade."],
-	["rei", "Era só uma peça."],
-	["abade", "Tinha nome. %s."],
+	["rei", "Quem ficou pra trás?"],
+	["ermo", "Foi {fallen}."],
+	["rei", "Eu devia ter mandado recuar."],
+	["ermo", "Lá no Vau, a gente esperou essa ordem a noite inteira."],
 ]
 
-## Antes da batalha contra o chefe do Ato I.
+## Se os dois acontecimentos coincidirem, há uma única conversa.
+const FIRST_FALLEN_AND_GUILT := [
+	["rei", "Por que {guilty} não veio comer?"],
+	["ermo", "Desde que {fallen} caiu, só repete a mesma coisa."],
+	["rei", "O quê?"],
+	["ermo", "Que dava tempo de chegar lá."],
+]
+
 const BOSS := [
-	["general", "Então este é o Invicto. Menor do que contam as histórias."],
-	["rei", "Saia do caminho, General. Meu assunto é com Morvan."],
-	["general", "Meu rei mandou lembranças das Terras de Cinza. Lembra delas? Não... claro que não."],
+	["general", "Ainda reconhece essa ponte, Aurélio?"],
+	["rei", "Já cruzei tantas. Onde está Morvan?"],
+	["general", "Do outro lado. Ele disse que você não ia lembrar."],
 ]
 
-## Quando o rei cai.
 const GAME_OVER := [
-	["ermo", "Caiu, Invicto. E nem assim sentiu, não é?"],
-	["ermo", "A maldição continua. E o seu povo continua pagando por ela."],
+	["rei", "Ermo... quantos conseguiram sair?"],
+	["ermo", "É a primeira vez que o senhor me pergunta isso."],
 ]
 
 # ---------------------------------------------------------------- paradas do mapa

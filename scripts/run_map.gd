@@ -11,8 +11,8 @@ const TOP_H := 36.0                       ## faixa escura de cima (menu, ouro, t
 const MENU_BTN := Rect2(10, 4, 64, 30)
 const ARMY_BOX := Rect2(10, 54, 132, 296)
 const VIEW := Rect2(152, 44, 478, 312)    ## janela do mapa (o resto fica cortado)
-const ROW_H := 84.0                       ## distância vertical entre camadas
-const BASE_Y := 46.0                      ## distância do acampamento até a borda de baixo
+const ROW_H := 96.0                       ## distância vertical entre camadas
+const BASE_Y := 36.0                      ## distância do acampamento até a borda de baixo
 const GOLD_BOX := Rect2(82, 4, 60, 30)
 const TITLE_Y := 4.0
 const RELIC_SLOT := 24.0
@@ -38,6 +38,7 @@ var _panel: PixelBox
 var _slot: PixelBox
 var _view: Control
 var _tips: Control
+var _return_arrow: Button
 var _decor: Array = []     ## [{pos (sem rolagem), i}] árvores, pedras...
 
 
@@ -49,7 +50,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	if not Run.active() and not Run.load_save():
-		Run.new_run()
+		Fx.change_scene(MENU_SCENE)
+		return
 	_panel = PixelBox.make(UI.PLUM, {"rim": UI.WINE, "rim_width": 2, "shadow": 4, "corner": 4,
 		"depth": 5, "depth_color": UI.INK})
 	_slot = PixelBox.make(UI.PLUM, {"rim": UI.WINE, "rim_width": 1, "depth": 2, "depth_color": UI.INK})
@@ -72,6 +74,18 @@ func _ready() -> void:
 	menu_btn.position = MENU_BTN.position
 	menu_btn.custom_minimum_size = MENU_BTN.size
 	add_child(menu_btn)
+	var formation_btn := UI.button("Formação", _formation, 112)
+	formation_btn.position = Vector2(20, 246)
+	formation_btn.tooltip_text = "Organizar as peças (F)"
+	add_child(formation_btn)
+	_return_arrow = UI.button("", func(): scroll_target = _focus_scroll())
+	_return_arrow.custom_minimum_size = Vector2(38, 30)
+	_return_arrow.position = Vector2(VIEW.get_center().x - _return_arrow.custom_minimum_size.x * 0.5,
+		VIEW.end.y - _return_arrow.custom_minimum_size.y - 6)
+	_return_arrow.draw.connect(_draw_return_arrow)
+	_return_arrow.hide()
+	_return_arrow.tooltip_text = "Voltar à sua posição (Home)"
+	add_child(_return_arrow)
 	_build_decor()
 	# começa mostrando a próxima camada a escolher
 	scroll_target = _focus_scroll()
@@ -84,9 +98,7 @@ func _check_overlays() -> void:
 	if layer_overlay != null:
 		return
 	var d: Dictionary = Run.data
-	if d.intro:
-		_talk(Lore.INTRO, func(): d.intro = false; Run.save(); _check_overlays())
-	elif d.outcome == "loss":
+	if d.outcome == "loss":
 		_talk(Lore.GAME_OVER, _game_over)
 	elif d.outcome == "act_won":
 		_act_won()
@@ -96,27 +108,38 @@ func _check_overlays() -> void:
 		_relic_offer()
 	elif not Run.visit_node().is_empty():
 		_visit()
-	elif not Run.seen("first_fallen") and not d.fallen.is_empty():
+	else:
+		_aftermath()
+
+
+## Uma conversa por retorno, mesmo quando há uma baixa e uma culpa juntas.
+func _aftermath() -> void:
+	var names := {}
+	var guilty := Run.guilty_units()
+	if not Run.seen("first_fallen") and not Run.data.fallen.is_empty():
+		names.fallen = Run.data.fallen.front().name
 		Run.mark_seen("first_fallen")
-		var nm: String = d.fallen.back().name
-		var lines: Array = []
-		for l in Lore.FIRST_FALLEN:
-			lines.append([l[0], l[1] % nm if "%s" in l[1] else l[1]])
-		_talk(lines)
-	elif not Run.seen("first_guilt") and not Run.guilty_units().is_empty():
+	if not Run.seen("first_guilt") and not guilty.is_empty():
+		names.guilty = guilty.front().name
 		Run.mark_seen("first_guilt")
-		_talk(Lore.FIRST_GUILT)
+	if names.is_empty():
+		return
+	for key in names:
+		if names[key] == "Abade":
+			names[key] = "o Abade"
+	var lines: Array = Lore.FIRST_FALLEN if names.has("fallen") else Lore.FIRST_GUILT
+	if names.size() == 2:
+		lines = Lore.FIRST_FALLEN_AND_GUILT
+	_talk(lines.map(func(line): return [line[0], line[1].format(names)]))
 
 
-## Caixa de fala com retrato por cima do mapa. Sem `then`, confere o que mais está pendente.
+## Caixa de fala com retrato por cima do mapa.
 func _talk(lines: Array, then := Callable()) -> void:
 	hovered = []
 	layer_overlay = Dialogue.open(self, lines, func():
 		layer_overlay = null
 		if then.is_valid():
-			then.call()
-		else:
-			_check_overlays())
+			then.call())
 
 
 func _close_overlay() -> void:
@@ -343,24 +366,32 @@ func _relic_offer() -> void:
 
 # ---------------------------------------------------------------- formação
 
-## Antes de cada batalha: arrume as 2 primeiras fileiras. O inimigo só aparece no tabuleiro.
-func _formation(layer: int, i: int) -> void:
-	_close_overlay()
-	var node: Dictionary = Run.data.map[layer][i]
+## No mapa, edita a formação sem escolher destino. Antes de lutar, mostra a tropa.
+func _formation(layer := -1, i := -1) -> void:
+	if layer_overlay != null:
+		return
 	var vb := UI.overlay(self, "Formação", 330)
 	layer_overlay = vb.get_meta("overlay")
-	var info := "%s  -  %d peças, %s" % [_battle_title(node), node.enemy.size() + 1, Run.strength_word(node)]
-	if node.kind == "boss":
-		info = "%s  -  poder: %s" % [Run.BOSS_NAME, Run.boss_power()[0]]
-	var il := UI.label(info, UI.FS_UI, UI.GOLD)
-	il.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(il)
-	if Run.TROOPS.has(node.get("troop", "")):
-		var tl := _wrap_label(Run.TROOPS[node.troop][1], UI.CREAM, 300, UI.FS_SMALL)
+	if layer >= 0:
+		var node: Dictionary = Run.data.map[layer][i]
+		var title := _battle_title(node)
+		var detail := "Inimigo %d  /  Você %d  -  %s" % [Run.material(node.enemy), Run.army_strength(), Run.strength_word(node)]
+		if node.kind == "boss":
+			title = "%s  -  %s" % [Run.BOSS_NAME, Run.boss_power()[0]]
+		var il := UI.label(title, UI.FS_UI, UI.GOLD)
+		il.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vb.add_child(il)
+		var tl := _wrap_label(detail, UI.CREAM, 300, UI.FS_UI)
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vb.add_child(tl)
-	var help := _wrap_label("Clique numa peça e depois na casa nova (ou arraste). Só as 2 primeiras fileiras; "
-		+ "o inimigo você só vê quando a batalha começar.", UI.C_DIM, 300, UI.FS_SMALL)
+		if Run.TROOPS.has(node.get("troop", "")):
+			var desc := _wrap_label(Run.TROOPS[node.troop][1], UI.CREAM_D, 300, UI.FS_SMALL)
+			desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			vb.add_child(desc)
+	var hint := "Arraste ou clique na peça e no destino."
+	if layer < 0:
+		hint += " As trocas são salvas na hora."
+	var help := _wrap_label(hint, UI.C_DIM, 300, UI.FS_UI)
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(help)
 	var board := FormationBoard.new()
@@ -376,13 +407,17 @@ func _formation(layer: int, i: int) -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 8)
 	vb.add_child(row)
-	row.add_child(UI.button("Padrão", board.reset, 84))
-	row.add_child(UI.button("Voltar", func():
-		_close_overlay()
-		_check_overlays(), 84))
-	row.add_child(UI.button("Lutar!", func():
-		Run.start_battle(layer, i)
-		Fx.change_scene(GAME_SCENE), 84))
+	row.add_child(UI.button("Padrão", board.reset, 80))
+	if layer < 0:
+		var undo := UI.button("Desfazer", board.undo, 80)
+		undo.disabled = true
+		board.history_changed.connect(func(empty): undo.disabled = empty)
+		row.add_child(undo)
+	row.add_child(UI.button("Voltar" if layer >= 0 else "Concluir", _close_overlay, 80))
+	if layer >= 0:
+		row.add_child(UI.button("Lutar!", func():
+			Run.start_battle(layer, i)
+			Fx.change_scene(GAME_SCENE), 80))
 
 
 # ---------------------------------------------------------------- paradas
@@ -653,9 +688,7 @@ func _draw_fallen_squad(v: Control, node: Dictionary, sq: Array, base: Vector2) 
 
 
 func _unit_pos(i: int) -> Vector2:
-	var col := i % 3
-	var row := i / 3
-	return ARMY_BOX.position + Vector2(10 + col * 40, 24 + row * 40)
+	return ARMY_BOX.position + Vector2(5 + (i % 4) * 30, 47 + (i / 4) * 36)
 
 
 func _relic_rect(i: int) -> Rect2:
@@ -714,10 +747,34 @@ func _build_decor() -> void:
 
 func _process(delta: float) -> void:
 	anim_t += delta
+	var scrolling := scroll != scroll_target
 	scroll = lerpf(scroll, scroll_target, minf(1.0, delta * 12.0))
+	if absf(scroll_target - scroll) < 0.01:
+		scroll = scroll_target
+	if not Run.active():
+		return
+	_return_arrow.visible = absf(scroll - _focus_scroll()) > 8.0
+	if _return_arrow.visible and scrolling:
+		_return_arrow.queue_redraw()
+	if scrolling and layer_overlay == null and not dragging:
+		hovered = _node_at(get_local_mouse_position())
 	queue_redraw()
 	_view.queue_redraw()
 	_tips.queue_redraw()
+
+
+## Recalcula também na rolagem e no toque, mesmo sem movimento do mouse.
+func _node_at(point: Vector2) -> Array:
+	if not VIEW.has_point(point) or (_return_arrow.visible and _return_arrow.get_rect().has_point(point)):
+		return []
+	var local := point - VIEW.position
+	for layer in _rows():
+		for i in Run.data.map[layer].size():
+			if _node_rect(layer, i).grow(2).has_point(local):
+				return [layer, i]
+			if Run.reachable(layer, i) and _caption_rect(layer, i).has_point(local):
+				return [layer, i]
+	return []
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -729,16 +786,10 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion:
 		if dragging:
-			drag_moved += absf(event.relative.y)
+			drag_moved += event.relative.length()
 			scroll_target = clampf(scroll_target + event.relative.y, 0.0, _max_scroll())
 			scroll = scroll_target
-		var local: Vector2 = event.position - VIEW.position
-		var h := []
-		if VIEW.has_point(event.position):
-			for layer in _rows():
-				for i in Run.data.map[layer].size():
-					if _node_rect(layer, i).grow(-4).has_point(local):
-						h = [layer, i]
+		var h := [] if dragging else _node_at(event.position)
 		if h != hovered and not h.is_empty() and Run.reachable(h[0], h[1]):
 			Sfx.play("hover")
 		hovered = h
@@ -755,7 +806,10 @@ func _gui_input(event: InputEvent) -> void:
 			dragging = VIEW.has_point(event.position)
 			drag_moved = 0.0
 			return
+		if not dragging:
+			return
 		dragging = false
+		hovered = _node_at(event.position)
 		if drag_moved > 6.0:
 			return   # foi arrasto, não clique
 		if not hovered.is_empty() and Run.reachable(hovered[0], hovered[1]):
@@ -773,7 +827,11 @@ func _gui_input(event: InputEvent) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and layer_overlay == null:
-		if event.keycode in [KEY_UP, KEY_W]:
+		if event.keycode == KEY_F and not event.echo:
+			_formation()
+		elif event.keycode == KEY_HOME:
+			scroll_target = _focus_scroll()
+		elif event.keycode in [KEY_UP, KEY_W]:
 			scroll_target = clampf(scroll_target + ROW_H, 0.0, _max_scroll())
 		elif event.keycode in [KEY_DOWN, KEY_S]:
 			scroll_target = clampf(scroll_target - ROW_H, 0.0, _max_scroll())
@@ -834,7 +892,7 @@ func _draw_map() -> void:
 			var px := Vector2(rng.randf_range(6, VIEW.size.x - 6), y + rng.randf_range(-ROW_H / 2, ROW_H / 2)).round()
 			v.draw_rect(Rect2(px, Vector2(2, 1) if k % 2 else Vector2(1, 1)), Color(UI.ROSE, 0.45))
 
-	# trilhas pontilhadas (percorrida = creme; abertas = rosa claro pulsando)
+	# Trilhas percorridas em rosa, abertas em ouro e prévia em creme.
 	var trails: Array = []
 	for i in map[0].size():
 		trails.append([-1, 0, 0, i])
@@ -847,8 +905,13 @@ func _draw_map() -> void:
 		var b := _node_center(tr[2], tr[3]) + Vector2(0, -4)
 		var from_done: bool = tr[0] < 0 or map[tr[0]][tr[1]].done
 		var walked: bool = from_done and map[tr[2]][tr[3]].done
-		var open: bool = d.pos[0] == tr[0] and (tr[0] < 0 or d.pos[1] == tr[1])
-		var c := UI.CREAM_D if walked else (Color(UI.CREAM_L, 0.55 + 0.45 * pulse) if open else Color("#2e1622", 0.75))
+		var open: bool = d.pos == [tr[0], tr[1]] and Run.reachable(tr[2], tr[3])
+		var preview: bool = hovered == [tr[0], tr[1]] and tr[0] > d.pos[0]
+		var c := Color("#29131e", 0.65)
+		if open:
+			c = Color(UI.GOLD, 0.72 + 0.28 * pulse)
+		elif preview or walked:
+			c = UI.CREAM_L if preview else UI.ROSE_L
 		var mid := (a + b) / 2.0 + Vector2((b.x - a.x) * 0.15, 0)
 		var steps := int(a.distance_to(b) / 5.0)
 		for k in range(2, steps - 1):
@@ -891,12 +954,57 @@ func _draw_map() -> void:
 	UI.draw_piece(v, RemorseGame.KING, RemorseGame.WHITE, kp - Vector2(16, 29 + bob), false)
 
 	_draw_boss_info(v)
+	var next: int = d.pos[0] + 1
+	if next < _rows():
+		for i in map[next].size():
+			if Run.reachable(next, i):
+				_draw_caption(v, next, i)
 
-	# setas quando há mais mapa para cima ou para baixo
+	# Indica que ainda há etapas acima.
 	if scroll < _max_scroll() - 2:
 		_arrow(v, Vector2(VIEW.size.x / 2, 6), -1)
-	if scroll > 2:
-		_arrow(v, Vector2(VIEW.size.x / 2, VIEW.size.y - 6), 1)
+
+
+## Seta de retorno fixa na borda inferior. Aponta para o lado da posição atual.
+func _draw_return_arrow() -> void:
+	var dir := 1 if scroll > _focus_scroll() else -1
+	var center := (_return_arrow.size * 0.5).round() + Vector2(0, 1 if _return_arrow.button_pressed else -2)
+	var color := UI.WINE if _return_arrow.is_hovered() else UI.INK
+	_return_arrow.draw_rect(Rect2(center + Vector2(-2, -7 if dir == 1 else 0), Vector2(4, 8)), color)
+	for k in 5:
+		var y := 2 * k - 2
+		_return_arrow.draw_rect(Rect2(center + Vector2(-9 + k * 2, dir * y - 1), Vector2(18 - k * 4, 2)), color)
+
+
+func _caption_rect(layer: int, i: int) -> Rect2:
+	var c := _node_center(layer, i)
+	return Rect2(c + Vector2(-45, 10), Vector2(90, 18))
+
+
+func _draw_caption(v: Control, layer: int, i: int) -> void:
+	var node: Dictionary = Run.data.map[layer][i]
+	var r := _caption_rect(layer, i)
+	var label := _kind_name(node.kind)
+	var ink := UI.CREAM_L
+	if node.kind not in Run.STOPS:
+		label = "Elite" if node.kind == "elite" else "Chefe"
+		if node.kind == "battle":
+			label = Run.troop_name(node)
+		if label.is_empty():
+			label = "Batalha"
+		ink = UI.GOLD if node.kind == "battle" else UI.ROSE_L
+	var hot := hovered == [layer, i]
+	v.draw_rect(r.grow(-1), UI.GOLD if hot else UI.INK)
+	UI.pixel_frame(v, r, UI.INK if hot else UI.WINE, 1)
+	var title_width := r.size.x
+	if node.kind not in Run.STOPS:
+		title_width -= 22
+		var badge := Rect2(r.position + Vector2(title_width, 1), Vector2(21, 16))
+		v.draw_rect(badge, UI.WINE if hot else ink)
+		v.draw_string(UI.font(), badge.position + Vector2(0, 12), str(Run.material(node.enemy)),
+			HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, UI.FS_UI, UI.CREAM_L if hot else UI.INK)
+	v.draw_string(UI.font(), r.position + Vector2(0, 13), label, HORIZONTAL_ALIGNMENT_CENTER, title_width,
+		UI.FS_UI, UI.INK if hot else ink)
 
 
 func _draw_camp(v: Control, c: Vector2) -> void:
@@ -1005,6 +1113,12 @@ func _draw() -> void:
 	_panel.draw(ci, ARMY_BOX)
 	var ap := Rect2(ARMY_BOX.position.x + 8, ARMY_BOX.position.y - 10, ARMY_BOX.size.x - 16, 26)
 	UI.draw_plaque(self, ap, "Exército (%d)" % d.army.size())
+	draw_string(f, Vector2(46, 87), "Força", HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_UI, UI.GOLD)
+	draw_rect(Rect2(82, 75, 23, 16), UI.GOLD)
+	draw_string(f, Vector2(82, 87), str(Run.army_strength()), HORIZONTAL_ALIGNMENT_CENTER, 23, UI.FS_UI, UI.INK)
+	for i in 16:
+		var cell := Rect2(_unit_pos(i) + Vector2(1, 0), Vector2(30, 36))
+		draw_rect(cell, Color(UI.WINE if (i + i / 4) % 2 else UI.INK, 0.44))
 	for i in d.army.size():
 		var u: Dictionary = d.army[i]
 		var p := _unit_pos(i)
@@ -1016,6 +1130,11 @@ func _draw() -> void:
 	for i in d.army.size():   # nuvens depois, por cima da fileira de cima
 		if d.army[i].guilty:
 			UI.draw_guilt_cloud(self, _unit_pos(i) - Vector2(0, 3 if i == hovered_unit else 0), anim_t, i * 0.23)
+	var step: int = mini(d.pos[0] + 2, _rows())
+	draw_string(f, Vector2(10, 295), "Etapa %d / %d" % [step, _rows()], HORIZONTAL_ALIGNMENT_CENTER, 132, UI.FS_UI, UI.CREAM)
+	for k in _rows():
+		var color := UI.GOLD if k == step - 1 else (UI.ROSE_L if k < step else UI.WINE)
+		draw_rect(Rect2(22 + k * 11, 302, 9, 4), color)
 	# rodapé do exército: vitórias, caídos, culpados
 	draw_rect(Rect2(ARMY_BOX.position.x + 8, ARMY_BOX.end.y - 34, ARMY_BOX.size.x - 16, 1), UI.WINE)
 	var stats := [["sword", d.wins], ["skull", d.fallen.size()], ["guilt", Run.guilty_units().size()]]
@@ -1066,10 +1185,16 @@ func _draw_tips() -> void:
 	if not hovered.is_empty():
 		var node: Dictionary = d.map[hovered[0]][hovered[1]]
 		var title := _kind_name(node.kind)
-		var tip := "%s  -  %d peças, %s" % [_battle_title(node), node.enemy.size() + 1, Run.strength_word(node)]
+		var tip := "%s  -  %d peças, força %d  -  %s" % [
+			_battle_title(node), node.enemy.size() + 1, Run.material(node.enemy), Run.strength_word(node)]
 		var sub := ""
 		if Run.TROOPS.has(node.get("troop", "")):
 			sub = Run.TROOPS[node.troop][1]
+		if node.kind == "elite":
+			var bonus := 2 if Run.has_relic("moeda") else 0
+			sub = "Vitória: %d a %d de ouro e recruta de elite." % [8 + bonus, 10 + bonus]
+			if d.get("relics", []).size() < Run.RELICS.size():
+				sub += " Também oferece uma relíquia."
 		if node.kind == "boss":
 			tip = "%s  -  poder: %s" % [title, Run.boss_power()[0]]
 		elif node.kind in Run.STOPS:
@@ -1085,7 +1210,10 @@ func _draw_tips() -> void:
 		var r := _node_rect(hovered[0], hovered[1])
 		r.position += VIEW.position
 		var th := 26.0 if sub == "" else 40.0
-		_tip(tip, Vector2(r.get_center().x, r.position.y - th - 4), Vector2(r.get_center().x, r.end.y + 6), sub)
+		# Deixe as saídas acima do destino à vista durante a prévia.
+		var below := r.end.y + (26 if Run.reachable(hovered[0], hovered[1]) else 6)
+		var y := below if below + th < VIEW.end.y else r.position.y - th - 6
+		_tip(tip, Vector2(r.get_center().x, y), Vector2.ZERO, sub)
 	var relics: Array = d.get("relics", [])
 	if hovered_relic >= 0 and hovered_relic < relics.size():
 		var rel: Array = Run.RELICS[relics[hovered_relic]]
@@ -1102,6 +1230,8 @@ func _draw_tips() -> void:
 		var sr := _stat_rect(k)
 		if sr.has_point(mouse):
 			_tip(["vitórias", "caídos em batalha", "peças culpadas"][k], Vector2(sr.get_center().x, sr.position.y - 32), Vector2.ZERO)
+	if Rect2(14, 71, 124, 25).has_point(mouse):
+		_tip("Força das peças sem o rei. Compare com o número sob a tropa.", Vector2(180, 96), Vector2.ZERO)
 	if GOLD_BOX.has_point(mouse):
 		_tip("Ouro: ganho nas vitórias, gasto no mercado e na taverna", Vector2(GOLD_BOX.get_center().x + 80, GOLD_BOX.end.y + 6), Vector2.ZERO)
 
@@ -1175,11 +1305,14 @@ class SceneCard extends Control:
 ## Tabuleirinho da formação: as 2 primeiras fileiras, com as peças do exército.
 ## Clique numa peça e depois noutra casa (ou arraste) para trocar; salva na hora.
 class FormationBoard extends Control:
+	signal history_changed(empty: bool)
+
 	const SQ := 32
 	const ORIGIN := Vector2(14, 16)
 	const LIGHT := Color("#efd9b0")
 	const DARK := Color("#a9606c")
 
+	var history: Array[Dictionary] = []
 	var place := {}      ## uid -> casa (0..15)
 	var units := {}      ## uid -> soldado
 	var selected := -1
@@ -1214,6 +1347,7 @@ class FormationBoard extends Control:
 		return -1
 
 	func _swap(a: int, b: int) -> void:
+		_remember()
 		var ua := _uid_at(a)
 		var ub := _uid_at(b)
 		if ua >= 0:
@@ -1226,8 +1360,27 @@ class FormationBoard extends Control:
 		Run.set_placement(place)
 		update_info()
 
+	func _remember() -> void:
+		history.append(place.duplicate())
+		history_changed.emit(false)
+
+	func undo() -> void:
+		if history.is_empty():
+			return
+		place = history.pop_back()
+		history_changed.emit(history.is_empty())
+		selected = -1
+		Run.set_placement(place)
+		update_info()
+
 	func reset() -> void:
-		place = Run.default_placement()
+		var initial := Run.default_placement()
+		if place == initial:
+			selected = -1
+			update_info()
+			return
+		_remember()
+		place = initial
 		Run.set_placement(place)
 		selected = -1
 		for uid in place:
