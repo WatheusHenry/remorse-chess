@@ -201,6 +201,10 @@ func _setup_run_battle() -> void:
 			for p in mine.slice(0, 3):
 				p.guilty = true
 	_apply_relics()
+	# A culpa veio da campanha, mas os IDs e os prazos são do novo tabuleiro.
+	for u in army:
+		if u.type == RemorseGame.BISHOP and u.guilty:
+			game.resume_self_cleanse(game.piece_at(place[u.uid]))
 	if node.kind == "boss":
 		_boss_intro.call_deferred()
 

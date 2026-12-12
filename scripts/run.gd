@@ -129,11 +129,9 @@ func load_save() -> bool:
 	for k in data.fallen.size():   # caídos antigos eram só nomes
 		if typeof(data.fallen[k]) == TYPE_STRING:
 			data.fallen[k] = {"uid": -1, "name": data.fallen[k], "type": P, "guilty": false}
-	for layer in data.map:      # save antigo, de antes do mapa vertical
-		for i in layer.size():
-			if not layer[i].has("x"):
-				layer[i].x = (i + 0.5) / layer.size()
-				layer[i].dy = 0.0
+	if not data.map[0][0].has("point"):
+		# Reposiciona o mapa salvo sem sortear encontros nem trocar as ligações.
+		MapLayout.arrange(data.map, data.seed)
 	return true
 
 
@@ -229,9 +227,7 @@ func _gen_map(rng: RandomNumberGenerator) -> void:
 			troops.erase("patrulha" if rng.randf() < 0.5 else "cavalaria")
 		for i in kinds.size():
 			var kind: String = kinds[i]
-			var x := (i + 0.5 + rng.randf_range(-0.15, 0.15)) / kinds.size()
-			var nd := {"kind": kind, "done": false, "links": [], "x": x,
-				"dy": rng.randf_range(-5, 5), "troop": "", "enemy": [], "ai": 0}
+			var nd := {"kind": kind, "done": false, "links": [], "troop": "", "enemy": [], "ai": 0}
 			if kind in ["battle", "elite", "arena"]:
 				nd.troop = "guarda"
 				if kind == "battle":
@@ -246,7 +242,7 @@ func _gen_map(rng: RandomNumberGenerator) -> void:
 				var pool := [P, P, P, N, B, R]
 				nd.recruits = [pool[rng.randi() % pool.size()], pool[rng.randi() % pool.size()]]
 		map.append(nodes)
-	map.append([{"kind": "boss", "done": false, "links": [], "x": 0.5, "dy": 0.0,
+	map.append([{"kind": "boss", "done": false, "links": [],
 		"enemy": [Q, R, R, B, N, P, P, P, P, P, P], "ai": 1,
 		"power": BOSS_POWERS.keys()[rng.randi() % BOSS_POWERS.size()]}])
 	# Em fileiras de três, cada ala alcança o centro e o seu lado.
@@ -260,6 +256,7 @@ func _gen_map(rng: RandomNumberGenerator) -> void:
 				row[i].links = range(width)
 			else:
 				row[i].links = [0, 1] if i == 0 else [1, 2]
+	MapLayout.arrange(map, rng.seed)
 	data.map = map
 
 

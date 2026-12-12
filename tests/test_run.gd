@@ -16,9 +16,54 @@ func _initialize() -> void:
 	process_frame.connect(_run, CONNECT_ONE_SHOT)   # os autoloads entram depois do _initialize
 
 
+## As placas têm 90 px de largura. Acima de cada destino ficam o desenho e a seta.
+func _valid_layout(map: Array) -> bool:
+	var previous_top := MapLayout.CAMP.y
+	var previous_bottom := MapLayout.CAMP.y
+	for row in map:
+		var top: float = row[0].point.y
+		var bottom := top
+		var left := -INF
+		for node in row:
+			var p: Vector2 = node.point
+			if p.x < 45 or p.x > MapLayout.SIZE.x - 45 or p.x - left < 100:
+				return false
+			left = p.x
+			top = minf(top, p.y)
+			bottom = maxf(bottom, p.y)
+		if row.size() > 1 and bottom - top < 30:
+			return false
+		var clearance := MapLayout.TOP if row[0].kind == "boss" else 68
+		if previous_top - bottom < 90 or MapLayout.CAMP.y - (previous_bottom - top) < clearance:
+			return false
+		previous_top = top
+		previous_bottom = bottom
+	return true
+
+
+func _clear_trails(scene, map: Array) -> bool:
+	scene._build_trails()
+	for trail in scene._trails:
+		for layer in [trail.from[0], trail.to[0]]:
+			if layer < 0:
+				continue
+			for i in map[layer].size():
+				if [layer, i] in [trail.from, trail.to]:
+					continue
+				var icon: Rect2 = scene._node_rect(layer, i, 0.0)
+				var plate: Rect2 = scene._caption_rect(layer, i, 0.0)
+				for dot in trail.dots:
+					if icon.has_point(dot) or (layer == trail.to[0] and plate.has_point(dot)):
+						return false
+	return true
+
+
 ## Confere as escolhas de cada posição, inclusive as das duas alas.
 func _check_routes(run) -> void:
 	var rng := RandomNumberGenerator.new()
+	var scene = load("res://scenes/run_map.tscn").instantiate()
+	var bad_trails := 0
+	var bad_layout := 0
 	var bad_start := 0
 	var opening_armies := {}
 	var dead_ends := 0
@@ -28,8 +73,13 @@ func _check_routes(run) -> void:
 	var orphans := 0
 	for k in 1000:
 		rng.seed = k
+		run.data.seed = k
 		run._gen_map(rng)
 		var map: Array = run.data.map
+		if not _clear_trails(scene, map):
+			bad_trails += 1
+		if not _valid_layout(map):
+			bad_layout += 1
 		var opening: Dictionary = map[0][0]
 		opening_armies[str(opening.enemy)] = true
 		if map[0].size() != 1 or opening.kind != "battle" or opening.ai != 0 \
@@ -62,6 +112,9 @@ func _check_routes(run) -> void:
 				if layer + 1 - last_support > 3:
 					no_support += 1
 				last_support = layer + 1
+	scene.free()
+	check(bad_trails == 0, "trilhas desviam dos demais ícones e placas")
+	check(bad_layout == 0, "destinos em alturas distintas, separados e visíveis de cada origem")
 	check(bad_start == 0, "abertura fácil com todos os caminhos seguintes disponíveis")
 	check(opening_armies.size() > 1, "o inimigo inicial varia entre campanhas")
 	check(dead_ends == 0, "duas ou mais saídas até a última camada, depois o chefe")
@@ -250,6 +303,47 @@ func _check_road(run) -> void:
 	check(run.data.last_report.gold in [15, 17, 19], "contrato dobra a vitória e a moeda antes dos bônus de baixas e captura")
 
 
+func _check_bishop_carryover(run) -> void:
+	var battle := load("res://scenes/game.tscn") as PackedScene
+	run.new_run()
+	run.battle_node().enemy = [run.P]
+	var scene = battle.instantiate()
+	scene._setup_run_battle()
+	var g: RemorseGame = scene.game
+	# O bispo em c1 captura o último soldado em a3 e vence antes de se absolver.
+	g.board[16] = g.board[52]
+	g.board[52] = null
+	g.make_move(g.legal_moves(2).filter(func(m): return m.to == 16).front())
+	check(not g.result.is_empty() and g.board[16].guilty, "bispo termina a batalha culpado")
+	run.end_battle("win", scene._survivors())
+	scene.free()
+	run.take_reward(0)
+	run.start_battle(1, 1)
+	check(run.load_save() and run.data.army[1].guilty, "culpa do bispo persiste até a próxima batalha")
+	run.battle_node().power = "excomunhao"
+	scene = battle.instantiate()
+	scene._setup_run_battle()
+	g = scene.game
+	g.make_move(g.legal_moves(12).front())
+	check(g.board[2].guilty and g.pending.is_empty(), "Excomunhão impede a autoabsolvição herdada")
+	scene.free()
+	run.battle_node().erase("power")
+
+	scene = battle.instantiate()
+	scene._setup_run_battle()
+	g = scene.game
+	check(g.board[2].guilty and g.absolving_ids().has(g.board[2].id), "bispo já entra em autoabsolvição")
+	g.make_move(g.legal_moves(12).front())
+	check(not g.board[2].guilty and ["absolved", 2] in g.effect_at,
+		"bispo se absolve ao fim do primeiro lance mesmo quando um peão se move")
+	g.undo()
+	check(g.board[2].guilty and g.absolving_ids().has(g.board[2].id), "desfazer restaura a autoabsolvição")
+	g.make_move(g.legal_moves(12).front())
+	run.end_battle("draw", scene._survivors())
+	check(run.load_save() and not run.data.army[1].guilty, "a culpa não volta após a retirada")
+	scene.free()
+
+
 func _check_boons() -> void:
 	var g := RemorseGame.new()
 	g.clear_board()
@@ -303,6 +397,7 @@ func _check_powers(run) -> void:
 		match key:
 			"pardon":
 				check(scene._cast(target) and not g.board.any(func(p): return p != null and p.guilty), "perdão toca o sino")
+				check(g.pending.is_empty(), "perdão cancela a autoabsolvição pendente")
 			"summon":
 				check(not scene._cast(target) and scene._cast(3) and g.board[3].type == run.P
 					and scene._survivors().size() == 7, "convocação usa só casa livre e não persiste")
@@ -401,6 +496,14 @@ func _run() -> void:
 	check(next_open, "a próxima camada abre")
 
 	run.take_reward(0)
+	var original_map: Array = d.map.duplicate(true)
+	for row in d.map:
+		for node in row:
+			node.erase("point")
+	run.save()
+	check(run.load_save() and run.data.map == original_map and run.data.pos == [0, 0],
+		"save antigo restaura posições pela semente e preserva encontros, caminhos e progresso")
+
 	print("== formação no mapa")
 	var original: Dictionary = run.placement()
 	var edited := original.duplicate()
@@ -492,6 +595,7 @@ func _run() -> void:
 	print("== memórias, encontros, relíquias e poderes")
 	_check_memory(run)
 	_check_road(run)
+	_check_bishop_carryover(run)
 	_check_boons()
 	await _check_powers(run)
 	print("== derrota e volta ao menu")

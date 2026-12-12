@@ -466,8 +466,7 @@ func make_move(m: Dictionary, promo_type := QUEEN, quick := false) -> void:
 		effect_at.append(["guilt", m.to])
 		events.append("%s capturou %s e ficou CULPADO(A)." % [NAME_PT[p.type], NAME_PT[captured.type]])
 		if p.type == BISHOP and not no_absolve[color]:
-			pending.append({"piece_id": p.id, "bishop_id": p.id, "created_ply": ply,
-				"complete_ply": ply + 2, "self_cleanse": true})
+			_schedule_self_cleanse(p, ply + 2)
 			events.append("O Bispo vai limpar a própria consciência no próximo turno.")
 		# remover absolvições que dependiam da peça capturada
 		pending = pending.filter(func(a): return a.piece_id != captured.id and a.bishop_id != captured.id)
@@ -520,6 +519,17 @@ func make_move(m: Dictionary, promo_type := QUEEN, quick := false) -> void:
 		result = "Debandada! %s vencem." % COLOR_PT[color]
 		effects.append("mate")
 	move_log.append(note)
+
+
+## O primeiro lance do dono já é o próximo lance após a batalha anterior.
+func resume_self_cleanse(bishop: Dictionary) -> void:
+	if bishop.guilty and not no_absolve[bishop.color]:
+		_schedule_self_cleanse(bishop, ply if bishop.color == turn else ply + 1)
+
+
+func _schedule_self_cleanse(bishop: Dictionary, complete_ply: int) -> void:
+	pending.append({"piece_id": bishop.id, "bishop_id": bishop.id, "created_ply": ply,
+		"complete_ply": complete_ply, "self_cleanse": true})
 
 
 func _resolve_pending() -> void:

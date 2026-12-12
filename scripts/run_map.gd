@@ -10,9 +10,8 @@ const TEX_ICONS := preload("res://assets/sprites/icons.png")
 const TOP_H := 36.0                       ## faixa escura de cima (menu, ouro, título, relíquias)
 const MENU_BTN := Rect2(10, 4, 64, 30)
 const ARMY_BOX := Rect2(10, 54, 132, 296)
-const VIEW := Rect2(152, 44, 478, 312)    ## janela do mapa (o resto fica cortado)
-const ROW_H := 96.0                       ## distância vertical entre camadas
-const BASE_Y := 36.0                      ## distância do acampamento até a borda de baixo
+const VIEW := Rect2(Vector2(152, 44), MapLayout.SIZE)
+const SCROLL_STEP := 104.0
 const GOLD_BOX := Rect2(82, 4, 60, 30)
 const TITLE_Y := 4.0
 const RELIC_SLOT := 24.0
@@ -39,6 +38,8 @@ var _slot: PixelBox
 var _view: Control
 var _tips: Control
 var _return_arrow: Button
+var _trails: Array = []
+var _ground: Array[Rect2] = []
 var _decor: Array = []     ## [{pos (sem rolagem), i}] árvores, pedras...
 
 
@@ -86,6 +87,7 @@ func _ready() -> void:
 	_return_arrow.hide()
 	_return_arrow.tooltip_text = "Voltar à sua posição (Home)"
 	add_child(_return_arrow)
+	_build_trails()
 	_build_decor()
 	# começa mostrando a próxima camada a escolher
 	scroll_target = _focus_scroll()
@@ -669,31 +671,22 @@ func _rows() -> int:
 
 
 func _max_scroll() -> float:
-	return maxf(0.0, _rows() * ROW_H + BASE_Y + 78.0 - VIEW.size.y)
+	return maxf(0.0, MapLayout.TOP - _node_center(_rows() - 1, 0, 0.0).y)
 
 
-## Rolagem que deixa a posição atual perto da parte de baixo da janela.
+## Mantém o rei perto da base da janela e mostra os próximos destinos.
 func _focus_scroll() -> float:
-	return clampf((Run.data.pos[0] + 1) * ROW_H, 0.0, _max_scroll())
+	var pos: Array = Run.data.pos
+	var here := _node_center(pos[0], pos[1], 0.0)
+	return clampf(MapLayout.CAMP.y - here.y, 0.0, _max_scroll())
 
 
-## Altura (na janela do mapa) da camada; -1 é o acampamento.
-func _layer_y(layer: int, scr: float) -> float:
-	return VIEW.size.y - BASE_Y - (layer + 1) * ROW_H + scr
-
-
-## Pé da construção (onde ela "pisa"), em coordenadas da janela do mapa.
+## O desenho, as placas e o clique usam a mesma posição arredondada.
 func _node_center(layer: int, i: int, scr := INF) -> Vector2:
 	if scr == INF:
 		scr = scroll
-	if layer < 0:
-		return Vector2(VIEW.size.x / 2.0, _layer_y(-1, scr)).round()
-	var node: Dictionary = Run.data.map[layer][i]
-	var x: float = 36.0 + node.x * (VIEW.size.x - 72.0)
-	if node.kind == "boss":
-		x = VIEW.size.x / 2.0 - 60.0
-	var y: float = _layer_y(layer, scr) + node.get("dy", 0.0)
-	return Vector2(x, y).round()
+	var point := MapLayout.CAMP if layer < 0 else Vector2(Run.data.map[layer][i].point)
+	return point + Vector2(0, roundf(scr))
 
 
 ## Retângulo do desenho do ponto (o pé fica em _node_center). Batalhas mostram as
@@ -795,43 +788,112 @@ func _stat_rect(k: int) -> Rect2:
 	return Rect2(ARMY_BOX.position.x + 10 + k * 40, ARMY_BOX.end.y - 28, 38, 20)
 
 
-## Árvores, pedras e capim espalhados longe dos pontos e das trilhas (fixos por campanha).
+## Calcula as curvas uma só vez. A mesma trilha delimita o espaço livre para as árvores.
+func _build_trails() -> void:
+	_trails.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = Run.data.seed + 13
+	for layer in range(-1, _rows() - 1):
+		var targets: Array = Run.data.map[layer + 1]
+		var row: Array = Run.data.map[layer] if layer >= 0 else [{"links": range(targets.size()), "point": MapLayout.CAMP}]
+		# As curvas passam entre o prédio mais alto da origem e a placa mais baixa do destino.
+		var high: float = row[0].point.y
+		var low: float = targets[0].point.y
+		var buildings: Array[Rect2] = []
+		var captions: Array[Rect2] = []
+		for i in row.size():
+			high = minf(high, row[i].point.y)
+			if layer >= 0:
+				buildings.append(_node_rect(layer, i, 0.0).grow(6))
+		for j in targets.size():
+			low = maxf(low, targets[j].point.y)
+			captions.append(_caption_rect(layer + 1, j, 0.0).grow(5))
+		for i in row.size():
+			var links: Array = row[i].links
+			for branch in links.size():
+				var j: int = links[branch]
+				var a := _node_center(layer, i, 0.0) - Vector2(0, 4)
+				var b := _node_center(layer + 1, j, 0.0)
+				var fan := branch - (links.size() - 1) * 0.5
+				var turn := rng.randf_range(-32, 32)
+				var start := (b.x - a.x) * 0.12 + fan * 34 + turn * 0.3
+				var path := Curve2D.new()
+				path.add_point(a, Vector2.ZERO, Vector2(start, high - 56 - a.y))
+				path.add_point(b, Vector2(turn, low + 46 - b.y))
+				var dots := _trail_dots(path)
+				if _overlaps(dots, buildings, i) or _overlaps(dots, captions, j):
+					dots = _detour(a, b, high, low)
+				_trails.append({"from": [layer, i], "to": [layer + 1, j], "dots": dots})
+
+
+func _trail_dots(path: Curve2D) -> PackedVector2Array:
+	var dots := PackedVector2Array()
+	for k in range(12, int(path.get_baked_length()) - 6, 9):
+		dots.append(path.sample_baked(k).round())
+	return dots
+
+
+func _overlaps(dots: PackedVector2Array, boxes: Array[Rect2], skip: int) -> bool:
+	for i in boxes.size():
+		if i == skip:
+			continue
+		for dot in dots:
+			if boxes[i].has_point(dot):
+				return true
+	return false
+
+
+## Usa o espaço livre entre as etapas para contornar um prédio ou placa vizinha.
+func _detour(a: Vector2, b: Vector2, high: float, low: float) -> PackedVector2Array:
+	var path := Curve2D.new()
+	var bend := clampf((b.x - a.x) * 0.34, -54, 54)
+	var tangent := Vector2(bend * 0.52, 0)
+	path.add_point(a, Vector2.ZERO, Vector2(bend * 0.4, (high - 55 - a.y) * 0.8))
+	path.add_point(Vector2(a.x + bend, high - 55), -tangent, tangent)
+	path.add_point(Vector2(b.x - bend, low + 36), -tangent, tangent)
+	path.add_point(b, Vector2(0, (low + 36 - b.y) * 0.8))
+	return _trail_dots(path)
+
+
 func _build_decor() -> void:
 	_decor.clear()
+	_ground.clear()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = Run.data.seed + 7
-	var map: Array = Run.data.map
-	var pts: Array = [_node_center(-1, 0, 0.0)]
-	var segs: Array = []
-	for layer in map.size():
-		for i in map[layer].size():
-			pts.append(_node_center(layer, i, 0.0))
-			if layer == 0:
-				segs.append([_node_center(-1, 0, 0.0), _node_center(0, i, 0.0)])
-			if layer < map.size() - 1:
-				for j in map[layer][i].links:
-					segs.append([_node_center(layer, i, 0.0), _node_center(layer + 1, j, 0.0)])
-	var boss_info := _boss_info_rect(0.0).grow(10)
-	for layer in range(-1, map.size()):
-		var y0 := _layer_y(layer, 0.0)
-		for k in 10:
-			var p := Vector2(rng.randf_range(10, VIEW.size.x - 10), y0 + rng.randf_range(-ROW_H * 0.5, ROW_H * 0.5)).round()
-			var ok := not boss_info.has_point(p)
-			for q in pts:
-				if p.distance_to(q) < 40:
-					ok = false
-			for sg in segs:
-				if ok and Geometry2D.get_closest_point_to_segment(p, sg[0], sg[1]).distance_to(p) < 14:
-					ok = false
-			var w := rng.randi_range(0, 99)
-			if ok:
-				var idx := 7
-				for cut in [[22, 0], [40, 1], [52, 2], [62, 3], [78, 4], [88, 5], [95, 6]]:
-					if w < cut[0]:
-						idx = cut[1]
-						break
-				_decor.append({"pos": p, "i": idx})
-	_decor.sort_custom(func(a, b): return a.pos.y < b.pos.y)
+	var reserved := [_boss_info_rect(0.0).grow(12), Rect2(MapLayout.CAMP - Vector2(32, 46), Vector2(88, 60))]
+	for layer in _rows():
+		for i in Run.data.map[layer].size():
+			var foot := _node_center(layer, i, 0.0)
+			var above := MapLayout.TOP if Run.data.map[layer][i].kind == "boss" else 68
+			reserved.append(Rect2(foot - Vector2(54, above), Vector2(108, above + 46)))
+	var top := -_max_scroll()
+	# Pequenas manchas de terra e grupos de vegetação sem faixas horizontais.
+	for k in int((VIEW.size.y - top) / 5):
+		var pos := Vector2(rng.randi_range(0, int(VIEW.size.x)), rng.randi_range(int(top), int(VIEW.size.y)))
+		var radius := rng.randi_range(12, 46)
+		if k % 3 == 0:
+			for band in range(-2, 3):
+				var w := radius * (1.0 - absf(band * 0.24)) + rng.randi_range(-4, 4)
+				_ground.append(Rect2(pos + Vector2(-w, band * 6), Vector2(2 * w, 6)))
+		if k % 2 == 0:
+			_ground.append(Rect2(pos, Vector2(2, 1)))
+		if pos.x < 11 or pos.x > VIEW.size.x - 11:
+			continue
+		if reserved.any(func(r): return r.has_point(pos)):
+			continue
+		if _near_trail(pos - Vector2(0, 7)):
+			continue
+		var idx: int = [0, 0, 1, 1, 2, 3, 4, 4, 5, 6, 7][rng.randi_range(0, 10)]
+		_decor.append({"pos": pos, "i": idx})
+		reserved.append(Rect2(pos - Vector2(14, 14), Vector2(28, 28)))
+
+
+func _near_trail(pos: Vector2) -> bool:
+	for trail in _trails:
+		for dot in trail.dots:
+			if pos.distance_squared_to(dot) < 16 * 16:
+				return true
+	return false
 
 
 func _process(delta: float) -> void:
@@ -871,7 +933,7 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		var dir := 1.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0
-		scroll_target = clampf(scroll_target + dir * ROW_H * 0.75, 0.0, _max_scroll())
+		scroll_target = clampf(scroll_target + dir * SCROLL_STEP * 0.75, 0.0, _max_scroll())
 		return
 	if event is InputEventMouseMotion:
 		if dragging:
@@ -927,9 +989,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_HOME:
 			scroll_target = _focus_scroll()
 		elif event.keycode in [KEY_UP, KEY_W]:
-			scroll_target = clampf(scroll_target + ROW_H, 0.0, _max_scroll())
+			scroll_target = clampf(scroll_target + SCROLL_STEP, 0.0, _max_scroll())
 		elif event.keycode in [KEY_DOWN, KEY_S]:
-			scroll_target = clampf(scroll_target - ROW_H, 0.0, _max_scroll())
+			scroll_target = clampf(scroll_target - SCROLL_STEP, 0.0, _max_scroll())
 
 
 # ---------------------------------------------------------------- desenho
@@ -969,53 +1031,44 @@ func _draw_map() -> void:
 	var map: Array = d.map
 	var pulse := 0.5 + 0.5 * sin(anim_t * 5.0)
 
-	# chão: faixas sutis por camada e pedrinhas fixas (semente da campanha)
 	v.draw_rect(Rect2(Vector2.ZERO, VIEW.size), GROUND)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = d.seed
-	for layer in range(-1, _rows()):
-		var y := _layer_y(layer, scroll)
-		if layer % 2 == 0:
-			v.draw_rect(Rect2(0, y - ROW_H / 2, VIEW.size.x, ROW_H), GROUND_BAND)
-		for k in 8:
-			var px := Vector2(rng.randf_range(6, VIEW.size.x - 6), y + rng.randf_range(-ROW_H / 2, ROW_H / 2)).round()
-			v.draw_rect(Rect2(px, Vector2(2, 1) if k % 2 else Vector2(1, 1)), Color(UI.ROSE, 0.45))
+	var shift := Vector2(0, roundf(scroll))
+	for patch in _ground:
+		var rect: Rect2 = patch
+		rect.position += shift
+		if rect.end.y >= 0 and rect.position.y <= VIEW.size.y:
+			v.draw_rect(rect, GROUND_BAND if rect.size.y > 1 else Color(UI.ROSE, 0.45))
 
-	# Trilhas percorridas em rosa, abertas em ouro e prévia em creme.
-	var trails: Array = []
-	for i in map[0].size():
-		trails.append([-1, 0, 0, i])
-	for layer in map.size() - 1:
-		for i in map[layer].size():
-			for j in map[layer][i].links:
-				trails.append([layer, i, layer + 1, j])
-	for tr in trails:
-		var a := _node_center(tr[0], tr[1]) + Vector2(0, -4)
-		var b := _node_center(tr[2], tr[3]) + Vector2(0, -4)
-		var from_done: bool = tr[0] < 0 or map[tr[0]][tr[1]].done
-		var walked: bool = from_done and map[tr[2]][tr[3]].done
-		var open: bool = d.pos == [tr[0], tr[1]] and Run.reachable(tr[2], tr[3])
-		var preview: bool = hovered == [tr[0], tr[1]] and tr[0] > d.pos[0]
-		var c := Color("#29131e", 0.65)
-		if open:
-			c = Color(UI.GOLD, 0.72 + 0.28 * pulse)
-		elif preview or walked:
-			c = UI.CREAM_L if preview else UI.ROSE_L
-		var mid := (a + b) / 2.0 + Vector2((b.x - a.x) * 0.15, 0)
-		var steps := int(a.distance_to(b) / 5.0)
-		for k in range(2, steps - 1):
-			if k % 2 == 0:
-				var t := float(k) / steps
-				var p := a.lerp(mid, t).lerp(mid.lerp(b, t), t).round()
-				v.draw_rect(Rect2(p - Vector2(1, 1), Vector2(3, 3)), c)
+	# Desenha por último os caminhos que podem ser escolhidos, mesmo nos cruzamentos.
+	for active in [false, true]:
+		for trail in _trails:
+			var src: Array = trail.from
+			var dst: Array = trail.to
+			var walked: bool = (src[0] < 0 or map[src[0]][src[1]].done) and map[dst[0]][dst[1]].done
+			var open: bool = d.pos == src and Run.reachable(dst[0], dst[1])
+			var preview: bool = hovered == src and src[0] > d.pos[0]
+			if active != (open or preview or walked):
+				continue
+			var color := Color("#2d1522", 0.85)
+			if open:
+				color = Color(UI.GOLD, 0.76 + 0.24 * pulse)
+			elif preview or walked:
+				color = UI.CREAM_L if preview else UI.ROSE_L
+			for dot in trail.dots:
+				var p: Vector2 = dot + shift
+				if p.y < -3 or p.y > VIEW.size.y + 3:
+					continue
+				if active:
+					v.draw_rect(Rect2(p - Vector2(2, 2), Vector2(5, 5)), UI.INK)
+				v.draw_rect(Rect2(p - Vector2(1, 1), Vector2(3, 3)), color)
 
 	# cenário + construções, ordenados por altura para um ficar "na frente" do outro
 	var items: Array = []
 	for dc in _decor:
-		var p: Vector2 = dc.pos + Vector2(0, scroll)
+		var p: Vector2 = dc.pos + shift
 		if p.y > -24 and p.y < VIEW.size.y + 24:
 			items.append([p.y, 0, dc.i, p])
-	items.append([_layer_y(-1, scroll), 2, 0, _node_center(-1, 0)])
+	items.append([MapLayout.CAMP.y + shift.y, 2, 0, _node_center(-1, 0)])
 	for layer in map.size():
 		for i in map[layer].size():
 			var c := _node_center(layer, i)
@@ -1065,8 +1118,8 @@ func _draw_return_arrow() -> void:
 		_return_arrow.draw_rect(Rect2(center + Vector2(-9 + k * 2, dir * y - 1), Vector2(18 - k * 4, 2)), color)
 
 
-func _caption_rect(layer: int, i: int) -> Rect2:
-	var c := _node_center(layer, i)
+func _caption_rect(layer: int, i: int, scr := INF) -> Rect2:
+	var c := _node_center(layer, i, scr)
 	return Rect2(c + Vector2(-45, 10), Vector2(90, 18))
 
 
