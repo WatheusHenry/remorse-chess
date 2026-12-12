@@ -197,7 +197,7 @@ static func choice_row(options: Array, selected: int, on_pick: Callable) -> HBox
 
 ## Escurece a tela e mostra um painel central que "salta" ao abrir. Retorna o VBox do
 ## painel; a camada (para remover) é vbox.get_meta("overlay").
-static func overlay(parent: Control, title: String, min_width := 260) -> VBoxContainer:
+static func overlay(parent: Control, title: String, min_width := 260, panel: PanelContainer = null) -> VBoxContainer:
 	var layer := Control.new()
 	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -210,7 +210,7 @@ static func overlay(parent: Control, title: String, min_width := 260) -> VBoxCon
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(center)
-	var pc := PanelContainer.new()
+	var pc := panel if panel != null else PanelContainer.new()
 	pc.custom_minimum_size.x = min_width
 	center.add_child(pc)
 	var vb := VBoxContainer.new()

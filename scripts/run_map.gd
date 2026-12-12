@@ -2,7 +2,7 @@ extends Control
 ## Mapa da campanha (vertical): começa no acampamento, embaixo, e sobe até a fortaleza
 ## do chefe. Role com a roda do mouse, arrastando ou com ↑/↓. À esquerda o exército;
 ## em cima o ouro e as relíquias. O mapa mostra as tropas e as construções.
-## As paradas abrem uma cena ilustrada.
+## Cada parada tem uma moldura própria e ações no centro.
 
 const GAME_SCENE := "res://scenes/game.tscn"
 const MENU_SCENE := "res://scenes/menu.tscn"
@@ -200,7 +200,7 @@ func _ignore_mouse(c: Control) -> Control:
 func _card(icon: Texture2D, title: String, price: int, cb: Callable, disabled := false,
 		sub := "", width := 82) -> Button:
 	var b := UI.button("", cb)
-	b.custom_minimum_size = Vector2(width, 80 if sub == "" else 92)
+	b.custom_minimum_size = Vector2(width, 80 if sub == "" else 104)
 	b.disabled = disabled
 	var vb := VBoxContainer.new()
 	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -215,7 +215,7 @@ func _card(icon: Texture2D, title: String, price: int, cb: Callable, disabled :=
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(_ignore_mouse(tl))
 	if sub != "":
-		var sl := UI.label(sub, UI.FS_SMALL, UI.WINE)
+		var sl := UI.label(sub, UI.FS_UI, UI.WINE)
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vb.add_child(_ignore_mouse(sl))
 	if price > 0:
@@ -225,7 +225,7 @@ func _card(icon: Texture2D, title: String, price: int, cb: Callable, disabled :=
 		fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vb.add_child(_ignore_mouse(fl))
 	if disabled:
-		vb.modulate = Color(1, 1, 1, 0.45)
+		vb.modulate = Color(1, 1, 1, 0.7)
 	return b
 
 
@@ -233,7 +233,7 @@ func _card(icon: Texture2D, title: String, price: int, cb: Callable, disabled :=
 func _relic_button(key: String, price: int, cb: Callable, disabled := false) -> Button:
 	var r: Array = Run.RELICS[key]
 	var b := UI.button("", cb)
-	b.custom_minimum_size = Vector2(290, 52)
+	b.custom_minimum_size = Vector2(290, 62 if price > 0 else 52)
 	b.disabled = disabled
 	var hb := HBoxContainer.new()
 	hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -251,13 +251,15 @@ func _relic_button(key: String, price: int, cb: Callable, disabled := false) -> 
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(vb)
 	vb.add_child(_ignore_mouse(UI.label(r[0], UI.FS_UI, UI.INK)))
-	var dl := UI.label(r[1], UI.FS_SMALL, UI.WINE)
+	var dl := UI.label(r[1], UI.FS_UI if price > 0 else UI.FS_SMALL, UI.WINE)
 	dl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	if price > 0:
+		dl.add_theme_constant_override("line_spacing", -2)
 	vb.add_child(_ignore_mouse(dl))
 	if price > 0:
 		hb.add_child(_gold_row(str(price), UI.INK))
 	if disabled:
-		hb.modulate = Color(1, 1, 1, 0.45)
+		hb.modulate = Color(1, 1, 1, 0.7)
 	return b
 
 
@@ -276,12 +278,12 @@ func _gold_button(text: String, price: int, cb: Callable, disabled := false) -> 
 	hb.add_child(_ignore_mouse(UI.label(text, UI.FS_UI, UI.INK)))
 	hb.add_child(_gold_row(str(price), UI.INK))
 	if disabled:
-		hb.modulate = Color(1, 1, 1, 0.45)
+		hb.modulate = Color(1, 1, 1, 0.7)
 	return b
 
 
-## Painel de parada: cena ilustrada à esquerda e as ações à direita (retorna a coluna).
-func _stop_panel(kind: String, title: String, flavor: String) -> VBoxContainer:
+## Vitória e relíquias de elite mantêm a ilustração da batalha.
+func _reward_panel(kind: String, title: String, flavor: String) -> VBoxContainer:
 	var vb := UI.overlay(self, "", 456)
 	layer_overlay = vb.get_meta("overlay")
 	var hb := HBoxContainer.new()
@@ -316,7 +318,7 @@ func _fallen_text() -> String:
 
 
 func _reward() -> void:
-	var col := _stop_panel("battle", "Vitória!", "")
+	var col := _reward_panel("battle", "Vitória!", "")
 	var gold: int = Run.data.last_report.get("gold", 0)
 	var gr := _gold_row("+%d de ouro   (total %d)" % [gold, Run.data.gold])
 	gr.alignment = BoxContainer.ALIGNMENT_BEGIN
@@ -337,7 +339,7 @@ func _reward() -> void:
 
 
 func _relic_offer() -> void:
-	var col := _stop_panel("elite", "Relíquia", "A tropa de elite deixou algo para trás.")
+	var col := _reward_panel("elite", "Relíquia", "A tropa de elite deixou algo para trás.")
 	col.add_child(UI.label("Escolha uma relíquia:"))
 	for key in Run.data.relic_offer:
 		col.add_child(_relic_button(key, -1, func():
@@ -413,124 +415,164 @@ func _formation(layer := -1, i := -1) -> void:
 
 # ---------------------------------------------------------------- paradas
 
-## Parada no caminho. Reabre a si mesma depois de cada ação, com msg de resultado.
-func _visit(msg := "") -> void:
-	_close_overlay()
+## A moldura permanece no lugar ao comprar ou recrutar.
+func _visit() -> void:
 	var node := Run.visit_node()
-	var kind: String = node.kind
-	var col := _stop_panel(kind, _kind_name(kind), Lore.STOP_TEXT[kind])
-	var again := func(m: String): _visit(m)
-	if kind in ["shop", "tavern"]:
-		var gr := _gold_row("Seu ouro: %d" % Run.data.gold)
-		gr.alignment = BoxContainer.ALIGNMENT_BEGIN
-		col.add_child(gr)
-	match kind:
-		"chapel":
-			var g := Run.guilty_units()
-			if not node.get("used", false):
-				if g.is_empty():
-					col.add_child(_wrap_label("Ninguém está culpado agora."))
-				else:
-					col.add_child(_wrap_label("%d peças carregam culpa:" % g.size()))
-					col.add_child(_unit_strip(g))
-				col.add_child(UI.button("Rezar (absolver todos)", func():
-					var n := Run.pray()
-					node.used = true
-					Run.save()
-					Sfx.play("absolved")
-					again.call("Vocês rezaram juntos. %d peças foram absolvidas." % n if n > 0 else "Vocês acendem uma vela e seguem em paz.")))
-		"shop":
-			col.add_child(UI.label("À venda:", UI.FS_UI, UI.C_DIM))
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 10)
-			col.add_child(row)
-			for k in node.stock.size():
-				var t: int = node.stock[k]
-				var c := _card(_piece_tex(t), RemorseGame.NAME_PT[t], Run.PRICE[t], func():
-					if Run.buy(k):
-						Sfx.play("promote")
-						again.call("Um novo %s se juntou ao exército." % RemorseGame.NAME_PT[t].to_lower()),
-					Run.data.gold < Run.PRICE[t] or Run.army_full())
-				c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				row.add_child(c)
-			if node.stock.is_empty():
-				col.add_child(UI.label("Banca vazia.", UI.FS_UI, UI.C_DIM))
-			var rk: String = node.get("relic", "")
-			if rk != "" and not Run.has_relic(rk):
-				col.add_child(_relic_button(rk, Run.RELIC_PRICE, func():
-					if Run.buy_relic():
-						Sfx.play("absolved")
-						again.call("Você guardou a relíquia %s." % Run.RELICS[rk][0]),
-					Run.data.gold < Run.RELIC_PRICE))
-			col.add_child(_gold_button("Indulgência: absolve 1 peça", Run.INDULGENCE, func():
-				var nm := Run.buy_indulgence()
-				if nm != "":
-					Sfx.play("absolved")
-					again.call("%s comprou o perdão e está leve de novo." % nm),
-				Run.data.gold < Run.INDULGENCE or Run.guilty_units().is_empty()))
-		"tavern":
-			if not node.get("used", false):
-				var row := HBoxContainer.new()
-				row.add_theme_constant_override("separation", 10)
-				col.add_child(row)
-				for k in node.recruits.size():
-					var t: int = node.recruits[k]
-					var cv := VBoxContainer.new()
-					cv.add_theme_constant_override("separation", 4)
-					cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-					row.add_child(cv)
-					cv.add_child(_card(_piece_tex(t), RemorseGame.NAME_PT[t], 0, func():
-						var nm := Run.hire(k, false)
-						if nm != "":
-							Sfx.play("guilt")
-							again.call("%s entrou no exército cambaleando. Chega culpado." % nm),
-						Run.army_full(), "chega bêbado (culpado)"))
-					cv.add_child(_gold_button("Pagar café", Run.SOBER_PRICE, func():
-						var nm := Run.hire(k, true)
-						if nm != "":
-							Sfx.play("promote")
-							again.call("%s tomou um café forte e entrou sóbrio." % nm),
-						Run.army_full() or Run.data.gold < Run.SOBER_PRICE))
-				col.add_child(UI.label("Só dá para levar um.", UI.FS_UI, UI.C_DIM))
-		"grave":
-			var fallen: Array = Run.data.fallen
-			if node.get("used", false):
-				pass
-			elif fallen.is_empty():
-				col.add_child(_wrap_label("Nenhum dos seus está enterrado aqui. Ainda."))
-			else:
-				var back := "Ele volta sem culpa (Mortalha)." if Run.has_relic("mortalha") else "Ele volta culpado: viu demais do outro lado."
-				col.add_child(_wrap_label("Escolha um caído para trazer de volta. " + back))
-				var grid := GridContainer.new()
-				grid.columns = 4
-				grid.add_theme_constant_override("h_separation", 6)
-				grid.add_theme_constant_override("v_separation", 6)
-				col.add_child(grid)
-				var start := maxi(0, fallen.size() - 8)   # os 8 mais recentes
-				for k in range(fallen.size() - 1, start - 1, -1):
-					var u: Dictionary = fallen[k]
-					grid.add_child(_card(_piece_tex(u.type), u.name, -1, func():
-						var nm := Run.resurrect(k)
-						if nm != "":
-							node.used = true
-							Run.save()
-							Sfx.play("guilt")
-							again.call("%s se levanta da terra. Está de volta." % nm),
-						Run.army_full(), "", 64))
-				if Run.army_full():
-					col.add_child(UI.label("Exército cheio.", UI.FS_UI, UI.C_DIM))
-	if msg != "":
-		col.add_child(_wrap_label(msg, UI.GOLD))
-	col.add_child(UI.button("Seguir viagem", func():
+	var panel := StopPanel.new(node.kind, _kind_name(node.kind))
+	var col := UI.overlay(self, "", StopPanel.WIDTH, panel)
+	layer_overlay = col.get_meta("overlay")
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 6)
+	_fill_visit(col, node)
+
+
+func _notice(col: VBoxContainer, text: String, color := UI.CREAM_L) -> void:
+	var label := _wrap_label(text, color, 398)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(label)
+
+
+func _fill_visit(col: VBoxContainer, node: Dictionary, msg := "") -> void:
+	for child in col.get_children():
+		col.remove_child(child)
+		child.queue_free()
+	var panel: StopPanel = col.get_parent()
+	if node.kind in ["shop", "tavern"]:
+		panel.gold = Run.data.gold
+		panel.queue_redraw()
+	var again := func(text: String): _fill_visit(col, node, text)
+	if node.get("used", false):
+		var finished := {"chapel": "A oração terminou.", "tavern": "O novo recruta já está no exército.",
+			"grave": "Você já trouxe uma peça de volta."}
+		_notice(col, msg if msg != "" else finished[node.kind], UI.GOLD)
+	else:
+		match node.kind:
+			"shop": _market(col, node, again, msg)
+			"tavern": _tavern(col, node, again)
+			"chapel": _chapel(col, node, again)
+			"grave": _cemetery(col, node, again)
+	var exit_row := CenterContainer.new()
+	col.add_child(exit_row)
+	exit_row.add_child(UI.button("Seguir viagem", func():
 		Run.leave_visit()
 		_close_overlay()
 		scroll_target = _focus_scroll()
-		_check_overlays()))
+		_check_overlays(), 168))
+
+
+func _market(col: VBoxContainer, node: Dictionary, again: Callable, msg: String) -> void:
+	var full := Run.army_full()
+	var hint := "Escolha uma peça para recrutar."
+	if node.stock.is_empty():
+		hint = "O mascate já vendeu todas as peças."
+	elif full:
+		hint = "Exército cheio."
+	elif not node.stock.any(func(t): return Run.PRICE[t] <= Run.data.gold):
+		hint = "Ouro insuficiente para recrutar."
+	_notice(col, msg if msg != "" else hint, UI.GOLD if msg != "" else UI.CREAM_L)
+	if not node.stock.is_empty():
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		col.add_child(row)
+		for k in node.stock.size():
+			var t: int = node.stock[k]
+			var card := _card(_piece_tex(t), RemorseGame.NAME_PT[t], Run.PRICE[t], func():
+				if Run.buy(k):
+					Sfx.play("promote")
+					again.call("%s entrou no exército." % Run.data.army.back().name),
+				Run.data.gold < Run.PRICE[t] or full)
+			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(card)
+	var rk: String = node.get("relic", "")
+	if rk != "" and not Run.has_relic(rk):
+		col.add_child(_relic_button(rk, Run.RELIC_PRICE, func():
+			if Run.buy_relic():
+				Sfx.play("absolved")
+				again.call("Você guardou a relíquia %s." % Run.RELICS[rk][0]),
+			Run.data.gold < Run.RELIC_PRICE))
+	col.add_child(_gold_button("Indulgência · Absolve a peça mais forte com culpa", Run.INDULGENCE, func():
+		var nm := Run.buy_indulgence()
+		if nm != "":
+			Sfx.play("absolved")
+			again.call("%s recebeu o perdão." % nm),
+		Run.data.gold < Run.INDULGENCE or Run.guilty_units().is_empty()))
+
+
+func _tavern(col: VBoxContainer, node: Dictionary, again: Callable) -> void:
+	var full := Run.army_full()
+	_notice(col, "Exército cheio." if full else "Escolha um recruta. Um café evita a culpa.")
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	col.add_child(row)
+	for k in node.recruits.size():
+		var t: int = node.recruits[k]
+		var immune := t == RemorseGame.KNIGHT and Run.has_relic("ferradura")
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 4)
+		cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(cv)
+		cv.add_child(_card(_piece_tex(t), RemorseGame.NAME_PT[t], 0, func():
+			var nm := Run.hire(k, false)
+			if nm != "":
+				Sfx.play("promote" if immune else "guilt")
+				again.call("%s entrou sem culpa graças à Ferradura." % nm if immune else "%s entrou no exército com culpa." % nm),
+			full, "Sem culpa com a Ferradura" if immune else "Chega bêbado e com culpa"))
+		cv.add_child(_gold_button("Pagar café", Run.SOBER_PRICE, func():
+			var nm := Run.hire(k, true)
+			if nm != "":
+				Sfx.play("promote")
+				again.call("%s tomou um café e entrou sem culpa." % nm),
+			full or Run.data.gold < Run.SOBER_PRICE))
+
+
+func _chapel(col: VBoxContainer, node: Dictionary, again: Callable) -> void:
+	var guilty := Run.guilty_units()
+	if guilty.is_empty():
+		_notice(col, "Nenhuma peça carrega culpa.")
+	else:
+		_notice(col, "Uma peça carrega culpa." if guilty.size() == 1 else "%d peças carregam culpa." % guilty.size())
+		col.add_child(_unit_strip(guilty))
+	var action := "Acender uma vela" if guilty.is_empty() else "Rezar e absolver todos"
+	col.add_child(UI.button(action, func():
+		var n := Run.pray()
+		node.used = true
+		Run.save()
+		Sfx.play("absolved")
+		again.call("Todos estão livres da culpa." if n > 0 else "Vocês acendem uma vela e seguem em paz.")))
+
+
+func _cemetery(col: VBoxContainer, node: Dictionary, again: Callable) -> void:
+	var fallen: Array = Run.data.fallen
+	if fallen.is_empty():
+		_notice(col, "Nenhum dos seus está enterrado aqui. Ainda.")
+		return
+	var status := "Volta sem culpa pela Mortalha." if Run.has_relic("mortalha") else "Volta com culpa."
+	_notice(col, "Exército cheio." if Run.army_full() else "Escolha quem reviver. " + status)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	col.add_child(grid)
+	var start := maxi(0, fallen.size() - 8)
+	for k in range(fallen.size() - 1, start - 1, -1):
+		var u: Dictionary = fallen[k]
+		var card := _card(_piece_tex(u.type), u.name, -1, func():
+			var nm := Run.resurrect(k)
+			if nm != "":
+				node.used = true
+				Run.save()
+				Sfx.play("guilt" if Run.data.army.back().guilty else "absolved")
+				again.call("%s voltou com culpa." % nm if Run.data.army.back().guilty else "%s voltou sem culpa graças à Mortalha." % nm),
+			Run.army_full(), "", 94)
+		card.custom_minimum_size.y = 66
+		grid.add_child(card)
 
 
 ## Fileira de miniaturas das peças (ex.: os culpados na capela).
 func _unit_strip(units: Array) -> HFlowContainer:
 	var fl := HFlowContainer.new()
+	fl.alignment = FlowContainer.ALIGNMENT_CENTER
 	fl.add_theme_constant_override("h_separation", 2)
 	for u in units:
 		var tr := _tex_rect(_piece_tex(u.type))
@@ -1214,7 +1256,7 @@ func _tip(text: String, at: Vector2) -> void:
 	UI.draw_plaque(_tips, Rect2(tp.round(), Vector2(w, 26)), text)
 
 
-## Cena ilustrada das paradas: a construção em 2x num cantinho com árvores e chão.
+## Ilustração da recompensa: a construção em 2x num cantinho com árvores e chão.
 class SceneCard extends Control:
 	var kind := "chapel"
 	var t := 0.0
@@ -1248,8 +1290,6 @@ class SceneCard extends Control:
 		var sz := reg.size * scale
 		var pos := (foot - Vector2(sz.x / 2.0, sz.y - 10.0)).round()
 		draw_texture_rect_region(MapArt.TEX, Rect2(pos, sz), reg)
-		if kind == "tavern":
-			MapArt.draw_smoke(self, pos, t, scale)
 		UI.pixel_frame(self, r, UI.WINE, 2)
 
 

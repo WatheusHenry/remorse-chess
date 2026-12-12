@@ -39,7 +39,7 @@ Aurélio, rei de Alvor, nunca tinha perdido uma batalha, e de tanto vencer ficou
   - **Formação:** use o botão abaixo do exército ou a tecla **F** para reorganizar as duas primeiras fileiras sem escolher uma batalha. Arraste ou clique na peça e depois no destino. Cada alteração é salva na hora. **Desfazer** reverte a última edição da sessão, **Padrão** restaura a formação automática e **Concluir** volta ao mapa. Também dá para ajustar as peças ao escolher uma batalha, antes de clicar em **Lutar!**.
   - Cada vitória comum rende **4 a 6 de ouro** e tem **50%** de chance de oferecer um recruta, inclusive na primeira batalha. Contra elites, são **8 a 10 de ouro** e **75%** de chance. Se houver vaga, você pode aceitar gratuitamente a única peça sorteada ou seguir sem ela. Recarregar a campanha mantém o resultado do sorteio. A oferta de relíquias das elites independe do recrutamento.
   - Na primeira batalha, **bater em retirada** volta ao menu. **Continuar** reinicia o confronto com os sobreviventes. Em caso de empate, também dá para tentar de novo imediatamente. Nas batalhas seguintes, a retirada volta ao mapa sem recompensa, e quem caiu não volta. Retirada ou empate **não abrem caminho**: você fica onde estava e o inimigo continua barrando a passagem (anel vermelho no mapa) até ser vencido.
-  - **Paradas no caminho** (nós sem batalha):
+  - **Paradas no caminho**. Cada lugar tem sua própria moldura em pixel art. No mercado e na taverna, o saldo de ouro aparece no cabeçalho e os preços ficam junto às opções.
     - **Capela:** reza e absolve todo o exército. Sempre há uma na última camada antes do chefe.
     - **Mercado:** 3 peças à venda (peão 3, cavalo 6, bispo 7, torre 9, dama 15 de ouro) e **indulgência** (3 de ouro: absolve a peça culpada mais forte).
     - **Cemitério:** traz de volta 1 peça caída, mas ela volta **culpada**.
@@ -52,7 +52,7 @@ Aurélio, rei de Alvor, nunca tinha perdido uma batalha, e de tanto vencer ficou
     - **Mortalha:** quem volta do cemitério volta sem culpa.
     - **Ferradura:** seus cavalos nunca ficam culpados.
   - A campanha é salva automaticamente em `user://run.save`. Uma derrota por xeque-mate ou debandada encerra a campanha e remove esse save. A tela final mostra a etapa, as vitórias, os sobreviventes e os caídos. Após 15 segundos, o jogo volta ao menu principal. Para voltar antes, clique em **Voltar ao menu** ou pressione Enter, Espaço ou Esc.
-  - Código: `scripts/run.gd` (estado, mapa, exércitos, formação, save), `scripts/run_map.gd` (tela do mapa e da formação), modo campanha em `scripts/game.gd`.
+  - Código: `scripts/run.gd` (estado, mapa, exércitos, formação, save), `scripts/run_map.gd` (tela do mapa e da formação), `scripts/stop_panel.gd` (molduras das paradas), modo campanha em `scripts/game.gd`.
 - **Partida livre:** a partida normal de antes.
 - **Tela de início:** o título REMORSE (logo em pixel art, `tools/gen_logo.py` → `assets/sprites/logo.png`) com uma nuvem de culpa chovendo no "O"; menu com ícones (Campanha, Partida livre, Como jogar, Configurações, Sair), barra de seleção animada, descrição do item e navegação por mouse ou teclado (setas/W/S + Enter). Ao lado, a cena do jogo: o rei sem culpa no morro, ao luar, e o povo embaixo, cada um com a sua nuvem; ao fundo Alvor em ruínas e o Ermo olhando de longe.
 - **Novo jogo:** contra o computador (Fácil, Médio ou Difícil; jogar de brancas, pretas ou sorteio) ou 2 jogadores no mesmo PC. A última escolha fica salva.

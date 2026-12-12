@@ -112,8 +112,8 @@ const GAME_OVER := [
 # ---------------------------------------------------------------- paradas do mapa
 
 const STOP_TEXT := {
-	"chapel": "Uma capela de pedra. O Abade acende as velas e os soldados se ajoelham. Aurélio fica de pé, como sempre.",
-	"shop": "Um mascate vende de tudo, até perdão em pergaminho. Não pergunta de onde vem o ouro.",
-	"grave": "Cruzes novas na beira da estrada, algumas de Alvor. O Abade sabe chamar os mortos de volta, mas quem volta lembra.",
-	"tavern": "Refugiados de Alvor afogam a culpa em vinho barato. Alguns ainda querem lutar pelo rei que os deixou para trás.",
+	"chapel": "O Abade acende as velas. Aurélio fica de pé.",
+	"shop": "O mascate vende de tudo, até perdão.",
+	"grave": "O Abade ainda se lembra de cada nome.",
+	"tavern": "Entre um brinde e outro, alguém se oferece pra lutar.",
 }

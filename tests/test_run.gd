@@ -114,6 +114,57 @@ func _check_rewards(run) -> void:
 		"fechar o resumo mantém a relíquia e não repete a vitória")
 
 
+## Abre a visita pelo save, executa uma ação e sai pelo botão do painel.
+func _check_visits(run) -> void:
+	for kind in run.STOPS:
+		run.new_run()
+		run.end_battle("win", run.data.army)
+		run.take_reward(0)
+		run.mark_seen("first_guilt")
+		run.mark_seen("first_fallen")
+		run.data.gold = 10
+		var stop: Dictionary = run.data.map[1][0]
+		stop.kind = kind
+		match kind:
+			"shop":
+				stop.stock = [run.N, run.Q, run.P]
+				stop.relic = "agua_benta"
+			"tavern": stop.recruits = [run.N, run.P]
+			"chapel": run.data.army[1].guilty = true
+			"grave": run.data.fallen.append(run.data.army.pop_back())
+		run.visit(1, 0)
+		check(run.load_save(), "retoma a visita em " + kind)
+		change_scene_to_file("res://scenes/run_map.tscn")
+		await scene_changed
+		await create_timer(0.35).timeout
+		var layer: Control = current_scene.layer_overlay
+		var panels := layer.find_children("*", "PanelContainer", true, false)
+		if panels.is_empty() or panels[0].get_script() != load("res://scripts/stop_panel.gd"):
+			check(false, "moldura da parada " + kind)
+			continue
+		var panel = panels[0]
+		check(panel.kind == kind and root.get_visible_rect().encloses(panel.get_global_rect()),
+			"moldura de %s cabe na tela" % kind)
+		var buttons: Array = panel.find_children("*", "Button", true, false)
+		if kind == "shop":
+			check(buttons.size() == 6 and buttons[1].disabled, "mercado desativa a dama cara")
+		buttons[0].pressed.emit()
+		await process_frame
+		match kind:
+			"shop":
+				check(panel.gold == 4 and run.visit_node().stock == [run.Q, run.P],
+					"compra atualiza saldo e estoque na mesma moldura")
+			"tavern": check(run.data.army.back().guilty, "recruta grátis chega com culpa")
+			"chapel": check(run.guilty_units().is_empty(), "oração absolve o exército")
+			"grave": check(run.data.fallen.is_empty(), "revive a peça escolhida")
+		buttons = panel.find_children("*", "Button", true, false)
+		if kind != "shop":
+			check(buttons.size() == 1 and run.visit_node().used, "ação única em " + kind)
+		buttons.back().pressed.emit()
+		check(run.visit_node().is_empty() and current_scene.layer_overlay == null,
+			"seguir viagem fecha a visita em " + kind)
+
+
 func _check_defeat(run) -> void:
 	# Evita que a primeira partida altere as preferências locais durante o teste.
 	var settings = root.get_node("Settings")
@@ -272,6 +323,9 @@ func _run() -> void:
 			rising = false
 	print("    força média por camada: ", curve)
 	check(rising, "a força média sobe a cada camada")
+
+	print("== visitas às paradas")
+	await _check_visits(run)
 
 	print("== derrota e volta ao menu")
 	await _check_defeat(run)
