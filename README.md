@@ -81,6 +81,7 @@ Aurélio, rei de Alvor, nunca tinha perdido uma batalha, e de tanto vencer ficou
 - **Jogo:** o tabuleiro fica sobre uma mesa. A peça grande de cada lado (embaixo à esquerda e em cima à direita) brilha e pula na vez dele, fica vermelha no xeque e mostra "..." quando a IA está pensando. Normalmente é o rei; na campanha, o inimigo só mostra o rei contra o chefe, e nas outras batalhas aparece um soldado qualquer da tropa dele. As peças capturadas ficam empilhadas no canto oposto. Os acontecimentos aparecem como textos flutuantes sobre as peças ("CULPA!", "ABSOLVIDO!", "XEQUE!").
 - Clique na peça e depois no destino. Pontos = lances; cantos = capturas; **X vermelho** = captura bloqueada pela culpa.
 - **Esc** (ou o botão II) pausa: continuar, reiniciar, como jogar, configurações, menu. Não dá para desfazer lances.
+- **Segure R** para reiniciar. Na partida livre, recomeça a partida. Na campanha, na batalha ou no mapa, volta ao menu já na escolha de nova campanha: escolha a guarda e um dos três poderes sorteados e a run recomeça na primeira batalha. Abandonar não conta como derrota (não dá fragmentos de memória), e a run antiga só é apagada quando o novo poder é escolhido; **Voltar** a mantém salva. Uma placa no centro da tela enche enquanto a tecla está apertada; soltar antes cancela.
 - **Configurações** (no menu ou na pausa, salvas em `user://settings.cfg`): efeitos (volume), música (volume), tela cheia, efeito VHS (liga/desliga e intensidade de 25% a 200%; começa em 50%), tremor de tela e **Impact Frames** (ligados por padrão).
 - Atalhos: **M** som · **F11** tela cheia.
 
@@ -154,4 +155,4 @@ Como culpadas dão xeque, a peça que captura (e fica culpada) ainda pode dar xe
 - `scripts/menu.gd`, `scripts/game.gd` — telas de menu e de jogo.
 - `scripts/panels.gd` — painéis de Configurações e Como jogar; `scripts/ui.gd` — tema e componentes pixel art.
 - `scripts/settings.gd`, `scripts/sfx.gd`, `scripts/music.gd`, `scripts/fx.gd` — autoloads de configurações, efeitos, música e filtro/transições.
-- `tests/test_rules.gd`, `tests/test_ai.gd`, `tests/test_tutorial.gd` (dicas da primeira partida), `tests/test_run.gd` (campanha, rotas, tropas, memórias, poderes e relíquias), `tests/test_impact.gd` (Impact Frames) — testes: `godot --headless --path . -s tests/test_rules.gd`
+- `tests/test_rules.gd`, `tests/test_ai.gd`, `tests/test_tutorial.gd` (dicas da primeira partida), `tests/test_run.gd` (campanha, rotas, tropas, memórias, poderes e relíquias), `tests/test_impact.gd` (Impact Frames), `tests/test_hold_reset.gd` (segurar R para reiniciar) — testes: `godot --headless --path . -s tests/test_rules.gd`

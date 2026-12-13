@@ -143,6 +143,11 @@ func save() -> void:
 		f.store_var(data)
 
 
+## Segurar R na campanha liga isto e volta ao menu, que abre direto a escolha de nova
+## campanha (guarda e poder). A run atual só é trocada quando o novo poder é escolhido.
+var restart_pending := false
+
+
 func clear() -> void:
 	data = {}
 	_remove_save()

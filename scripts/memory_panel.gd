@@ -89,5 +89,27 @@ static func picker(col: VBoxContainer, options: Array, choose: Callable) -> void
 	_text(col, "Escolha um poder para usar uma vez por batalha.", UI.GOLD)
 	for key in options:
 		var entry: Array = MemoryBook.POWERS[key]
-		col.add_child(UI.button(entry[0], choose.bind(key)))
-		_text(col, entry[1])
+		## Botão e descrição colados, como um dropdown sempre aberto.
+		var group := VBoxContainer.new()
+		group.add_theme_constant_override("separation", 0)
+		col.add_child(group)
+		group.add_child(UI.button(entry[0], choose.bind(key)))
+		_boxed_text(group, entry[1])
+
+
+## Descrição sobre fundo escuro, para ler bem por cima do vinho do painel.
+static func _boxed_text(col: VBoxContainer, text: String) -> Label:
+	var box := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(UI.INK, 0.75)
+	style.content_margin_left = 6
+	style.content_margin_right = 6
+	style.content_margin_top = 4
+	style.content_margin_bottom = 6
+	box.add_theme_stylebox_override("panel", style)
+	col.add_child(box)
+	var l := UI.label(text, UI.FS_UI, UI.CREAM)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(l)
+	return l
