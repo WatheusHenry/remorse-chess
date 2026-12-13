@@ -14,6 +14,7 @@ var fullscreen := false
 var crt := true            ## filtro de TV antiga (VHS/CRT)
 var crt_strength := 0.5    ## intensidade do filtro: 0.25 (sutil) a 2.0 (exagerado)
 var shake := true          ## tremor de tela nas capturas
+var impact_frames := true  ## quadros de impacto (flash estilizado) no instante da captura
 
 # última configuração de partida
 var vs_ai := true
@@ -34,6 +35,7 @@ func _ready() -> void:
 		crt = cf.get_value("video", "crt", crt)
 		crt_strength = cf.get_value("video", "crt_strength", crt_strength)
 		shake = cf.get_value("video", "shake", shake)
+		impact_frames = cf.get_value("video", "impact_frames", impact_frames)
 		vs_ai = cf.get_value("match", "vs_ai", vs_ai)
 		ai_level = cf.get_value("match", "ai_level", ai_level)
 		human_color = cf.get_value("match", "human_color", human_color)
@@ -57,6 +59,7 @@ func set_value(key: String, value) -> void:
 	cf.set_value("video", "crt", crt)
 	cf.set_value("video", "crt_strength", crt_strength)
 	cf.set_value("video", "shake", shake)
+	cf.set_value("video", "impact_frames", impact_frames)
 	cf.set_value("match", "vs_ai", vs_ai)
 	cf.set_value("match", "ai_level", ai_level)
 	cf.set_value("match", "human_color", human_color)

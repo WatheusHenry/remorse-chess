@@ -12,15 +12,12 @@ static func open_settings(parent: Control, on_close := Callable()) -> void:
 
 	var crt := _toggle_volume_row(vb, "crt", "crt_strength", 0.25, 2.0, 0.25)
 
+	var full_btn := _toggle(vb, "fullscreen")
 	var fx_row := HBoxContainer.new()
 	fx_row.add_theme_constant_override("separation", 8)
 	vb.add_child(fx_row)
-	var full_btn := UI.button("", func(): Settings.set_value("fullscreen", not Settings.fullscreen))
-	var shake_btn := UI.button("", func(): Settings.set_value("shake", not Settings.shake))
-	for b in [full_btn, shake_btn]:
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		fx_row.add_child(b)
+	var shake_btn := _toggle(fx_row, "shake")
+	var impact_btn := _toggle(fx_row, "impact_frames")
 
 	var spacer := Control.new()
 	spacer.custom_minimum_size.y = 4
@@ -40,9 +37,19 @@ static func open_settings(parent: Control, on_close := Callable()) -> void:
 		crt[0].text = _box(Settings.crt) + " Efeito VHS"
 		crt[1].text = "%d%%" % roundi(Settings.crt_strength * 100)
 		shake_btn.text = _box(Settings.shake) + " Tremor"
+		impact_btn.text = _box(Settings.impact_frames) + " Impact Frames"
 	refresh.call()
 	Settings.changed.connect(refresh)
 	layer.tree_exiting.connect(func(): Settings.changed.disconnect(refresh))
+
+
+## Botão "[x] Nome" que liga/desliga uma preferência booleana, ocupando a largura livre.
+static func _toggle(parent: Control, key: String) -> Button:
+	var b := UI.button("", func(): Settings.set_value(key, not Settings.get(key)))
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(b)
+	return b
 
 
 static func _box(on: bool) -> String:
