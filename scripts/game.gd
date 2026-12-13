@@ -22,6 +22,7 @@ const C_MOVE := Color(0.24, 0.07, 0.14, 0.55)
 const C_TEARDROP := Color("#9ad6ff")
 
 const MOVE_TIME := 0.2        ## duração do pulo da peça
+const CONTACT_GAP := 20.0     ## distância (px) entre as peças em que a atacante "encosta" na vítima
 const SQUASH_TIME := 0.16
 
 const PROMO_CHOICES := [RemorseGame.QUEEN, RemorseGame.ROOK, RemorseGame.BISHOP, RemorseGame.KNIGHT]
@@ -315,7 +316,7 @@ func _survivors() -> Array:
 
 
 func _exit_tree() -> void:
-	Engine.time_scale = 1.0
+	Fx.clear_hitstop()
 	if ai != null:
 		ai.abort()
 	if ai_thread != null:
@@ -388,6 +389,8 @@ func _process(delta: float) -> void:
 
 	if not move_fx.is_empty():
 		move_fx.t += delta
+		if not move_fx.impacted and move_fx.t >= MOVE_TIME * move_fx.contact:
+			_contact()
 		if move_fx.t >= MOVE_TIME:
 			_land()
 	for id in squash.keys():
@@ -461,8 +464,7 @@ func _kick(amount: float) -> void:
 
 
 func _hitstop(sec: float) -> void:
-	Engine.time_scale = 0.05
-	get_tree().create_timer(sec, true, false, true).timeout.connect(func(): Engine.time_scale = 1.0)
+	Fx.hitstop(sec)
 
 
 # ---------------------------------------------------------------- coordenadas
@@ -591,15 +593,12 @@ func _draw() -> void:
 	# peças pulando para a casa nova (por cima das outras)
 	if not move_fx.is_empty():
 		var k: float = clampf(move_fx.t / MOVE_TIME, 0.0, 1.0)
-		var e := k * k * (3.0 - 2.0 * k)
 		for id in move_fx.slides:
-			var sl: Array = move_fx.slides[id]
 			var p = lifted.get(id)
 			if p == null:
 				continue
-			var ground: Vector2 = sl[0].lerp(sl[1], e)
-			var hop: float = (8.0 + sl[0].distance_to(sl[1]) * 0.08) * sin(PI * k)
-			_draw_piece_at(p.type, p.color, ground.round(), p.guilty, -roundf(hop), 1.0 - 0.08 * sin(PI * k),
+			var pose := _slide_pose(move_fx.slides[id], k)
+			_draw_piece_at(p.type, p.color, pose[0], p.guilty, pose[1], 1.0 - 0.08 * sin(PI * k),
 				1.0 + 0.1 * sin(PI * k))
 
 	for cl in _clouds:
@@ -642,6 +641,14 @@ func _draw() -> void:
 
 	if not promo_pending.is_empty():
 		_draw_promo_picker()
+
+
+## Onde está uma peça pulando de sl[0] para sl[1] na fração k do pulo: [chão, altura (negativa)].
+func _slide_pose(sl: Array, k: float) -> Array:
+	var e := k * k * (3.0 - 2.0 * k)
+	var ground: Vector2 = sl[0].lerp(sl[1], e)
+	var hop: float = (8.0 + sl[0].distance_to(sl[1]) * 0.08) * sin(PI * k)
+	return [ground.round(), -roundf(hop)]
 
 
 func _draw_piece_at(type: int, color: int, p0: Vector2, guilty: bool, lift := 0.0, sx := 1.0, sy := 1.0) -> void:
@@ -1039,10 +1046,54 @@ func _commit(m: Dictionary, promo := RemorseGame.QUEEN) -> void:
 	for id in before:
 		if not after.has(id) and (mover == null or id != mover.id):
 			ghosts.append(before[id])
-	move_fx = {"t": 0.0, "slides": slides, "ghosts": ghosts, "to": m.to,
+	move_fx = {"t": 0.0, "slides": slides, "ghosts": ghosts, "to": m.to, "impacted": ghosts.is_empty(),
+		"impact_frames": false, "contact": _contact_time(slides, ghosts, m.to),
 		"effects": game.effects.duplicate(), "effect_at": game.effect_at.duplicate()}
 	Sfx.play("select", 0.1)
 	_maybe_ai()
+
+
+## Fração do pulo em que a atacante chega a CONTACT_GAP px da (primeira) vítima.
+## Lances curtos encostam mais cedo, lances longos só no fim do voo.
+func _contact_time(slides: Dictionary, ghosts: Array, to: int) -> float:
+	var attacker = game.piece_at(to)
+	if ghosts.is_empty() or attacker == null or not slides.has(attacker.id):
+		return 1.0
+	var target := _sq_pos(ghosts[0].sq)
+	for i in range(50, 92, 2):
+		var k := i / 100.0
+		if _slide_pose(slides[attacker.id], k)[0].distance_to(target) <= CONTACT_GAP:
+			return k
+	return 0.92
+
+
+## A atacante encostou na vítima: Impact Frames (se ligados), com o hitstop deles.
+## Desligados, nada muda aqui e a captura segue com o hitstop de sempre no pouso.
+func _contact() -> void:
+	move_fx.impacted = true
+	if move_fx.ghosts.is_empty():
+		return
+	var k: float = clampf(move_fx.t / MOVE_TIME, 0.0, 1.0)
+	var subjects: Array = []
+	var attacker = game.piece_at(move_fx.to)
+	if attacker != null and move_fx.slides.has(attacker.id):
+		var pose := _slide_pose(move_fx.slides[attacker.id], k)
+		subjects.append({"type": attacker.type, "color": attacker.color,
+			"pos": position + pose[0] + Vector2(0, pose[1]), "victim": false})
+	var victim: Dictionary = move_fx.ghosts[0]
+	for g in move_fx.ghosts:
+		subjects.append({"type": g.type, "color": g.color, "pos": position + _sq_pos(g.sq), "victim": true})
+	var effects: Array = move_fx.effects
+	var tier := ImpactFrames.Tier.CAPTURE
+	if "mate" in effects:
+		tier = ImpactFrames.Tier.MATE
+	elif "check" in effects:
+		tier = ImpactFrames.Tier.CHECK
+	# ponto de contato: entre as duas, puxado para a vítima
+	var at := position + _sq_pos(victim.sq) + Vector2(16, 18)
+	if not subjects.is_empty() and not subjects[0].victim:
+		at = at.lerp(subjects[0].pos + Vector2(16, 18), 0.35)
+	move_fx.impact_frames = Fx.impact(at, subjects, tier)
 
 
 ## A peça pousou: som, poeira, captura voando, tremor, popups.
@@ -1081,7 +1132,8 @@ func _land() -> void:
 			get_tree().create_timer(0.3).timeout.connect(_popup.bind(txt, gp - Vector2(0, 14), col))
 	if not fx.ghosts.is_empty():
 		_kick(5.0)
-		_hitstop(0.07)
+		if not fx.impact_frames:
+			_hitstop(0.07)   # com Impact Frames o congelamento já aconteceu no contato
 		bg.pulse(0.5)
 	if "mate" in effects:
 		_kick(8.0)
