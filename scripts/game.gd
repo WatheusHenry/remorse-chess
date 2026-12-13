@@ -60,6 +60,7 @@ var tear_timer := 0.0
 var _panel_box: PixelBox
 var _mat_box: PixelBox
 var _plaque_box: PixelBox
+var hold_reset: HoldReset
 var _gold_box: PixelBox
 var _key_box: PixelBox
 var _key_hover: PixelBox
@@ -112,6 +113,11 @@ func _ready() -> void:
 	_setup_match()
 	if run_mode:
 		_add_power_button()
+	hold_reset = HoldReset.new("Reiniciar run" if run_mode else "Reiniciar partida")
+	hold_reset.allowed = func(): return pause_layer == null and end_layer == null \
+		and not (run_mode and game.result != "")
+	hold_reset.triggered.connect(_hold_restart)
+	add_child(hold_reset)
 	Music.play("boss" if run_mode and Run.battle_node().get("kind", "") == "boss" else "game")
 	if not Settings.onboarded:
 		guide = Tutorial.MatchGuide.new()
@@ -1132,6 +1138,16 @@ func _restart() -> void:
 	promo_pending = {}
 	_deselect()
 	_setup_match()
+
+
+## Segurar R: na campanha volta à escolha de nova campanha, no modo livre recomeça a partida.
+func _hold_restart() -> void:
+	if run_mode:
+		Run.restart_pending = true
+		Fx.change_scene(MENU_SCENE)
+	else:
+		Sfx.play("undo")
+		_restart()
 
 
 # ---------------------------------------------------------------- pausa e fim

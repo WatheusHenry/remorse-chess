@@ -92,6 +92,10 @@ func _ready() -> void:
 	# começa mostrando a próxima camada a escolher
 	scroll_target = _focus_scroll()
 	scroll = scroll_target
+	var hold := HoldReset.new("Reiniciar run")
+	hold.allowed = func(): return layer_overlay == null and Run.data.get("outcome", "") == ""
+	hold.triggered.connect(func(): Run.restart_pending = true; Fx.change_scene(MENU_SCENE))
+	add_child(hold)
 	_check_overlays()
 
 

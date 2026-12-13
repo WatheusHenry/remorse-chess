@@ -45,6 +45,9 @@ func _ready() -> void:
 		items.pop_back()   # no navegador não dá para "sair": é só fechar a aba
 	for i in items.size():
 		hot.append(0.0)
+	if Run.restart_pending:   # segurou R na campanha: recomeça pela escolha do poder
+		Run.restart_pending = false
+		_new_campaign()
 
 
 func _overlay_open() -> bool:
